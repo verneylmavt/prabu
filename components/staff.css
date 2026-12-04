@@ -19,8 +19,8 @@
 .staff-page-heading h1,
 .staff-record-heading h1 {
   margin: 0;
-  font-size: clamp(1.85rem, 4vw, 2.65rem);
-  font-weight: 800;
+  font-size: clamp(2.1rem, 5vw, 3.35rem);
+  font-weight: 500;
   letter-spacing: -.045em;
   line-height: 1.12;
   overflow-wrap: break-word;
@@ -41,7 +41,7 @@
 .staff-panel h2 {
   margin: 0;
   font-size: 1.13rem;
-  font-weight: 800;
+  font-weight: 600;
   letter-spacing: -.025em;
 }
 
@@ -90,26 +90,37 @@
 .staff-stat-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 9px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--surface);
 }
 
 .staff-stat {
   display: grid;
-  justify-items: start;
   align-content: start;
-  gap: 4px;
+  justify-items: start;
+  gap: 6px;
   min-width: 0;
-  padding: 12px 10px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  background: var(--surface);
+  padding: 14px 11px;
+  border: 0;
+  background: transparent;
   color: var(--ink);
   font: inherit;
   text-align: left;
 }
 
+.staff-stat + .staff-stat {
+  border-left: 1px solid var(--line);
+}
+
+button.staff-stat:focus-visible {
+  outline-offset: -3px;
+}
+
 button.staff-stat:hover,
-.staff-row:hover {
+.staff-row:hover,
+.staff-upcoming button:hover {
   background: var(--brand-soft);
 }
 
@@ -118,38 +129,174 @@ button.staff-stat {
 }
 
 .staff-stat strong {
-  font-size: clamp(1.5rem, 5vw, 2.1rem);
-  font-weight: 800;
-  line-height: 1.18;
+  font-size: clamp(1.85rem, 5vw, 2.75rem);
+  font-weight: 500;
+  line-height: 1;
+  letter-spacing: -.05em;
+  font-variant-numeric: tabular-nums;
 }
 
 .staff-stat-label {
   color: var(--muted);
-  font-size: clamp(.74rem, 2.35vw, .94rem);
-  font-weight: 700;
-  line-height: 1.3;
+  font-size: clamp(.77rem, 2.4vw, .92rem);
+  font-weight: 500;
+  line-height: 1.35;
 }
 
 .staff-icon-tile,
 .staff-avatar {
   display: grid;
-  flex: 0 0 auto;
-  width: 36px;
-  height: 36px;
   place-items: center;
-  border-radius: 10px;
-  background: var(--brand-soft);
-  color: var(--brand-strong, var(--brand));
+  border-radius: 50%;
+  background: var(--paper);
+  color: var(--ink);
 }
 
-.staff-tone-green {
-  background: var(--green-soft);
-  color: var(--green);
+.staff-icon-tile {
+  width: 32px;
+  height: 32px;
+  margin-bottom: 6px;
+  color: var(--brand);
 }
 
-.staff-tone-warn {
-  background: var(--warn-soft);
-  color: var(--warn);
+.staff-overview-grid,
+.staff-desk-side,
+.staff-queue {
+  display: grid;
+  align-content: start;
+  min-width: 0;
+  gap: 16px;
+}
+
+.staff-queue,
+.staff-week,
+.staff-upcoming {
+  padding: clamp(16px, 2.2vw, 24px);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--surface);
+}
+
+.staff-queue :is(.staff-list, .staff-empty) {
+  border: 0;
+  border-radius: 0;
+}
+
+.staff-queue :is(.staff-row, .staff-empty) {
+  padding-inline: 0;
+}
+
+.staff-week {
+  margin: 0;
+}
+
+.staff-week figcaption {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.staff-week h2,
+.staff-upcoming h2 {
+  margin: 0;
+  color: var(--ink);
+  font-size: 1.13rem;
+  font-weight: 600;
+  letter-spacing: -.025em;
+}
+
+.staff-week figcaption > span,
+.staff-upcoming p,
+.staff-upcoming small {
+  color: var(--muted);
+  font-size: .82rem;
+}
+
+.staff-chart,
+.staff-upcoming ul {
+  margin: 16px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.staff-chart {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.staff-chart li {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+}
+
+.staff-bar-area {
+  display: flex;
+  align-items: end;
+  width: 10px;
+  height: 64px;
+  border-radius: 5px;
+  overflow: hidden;
+  background: var(--paper);
+}
+
+.staff-bar {
+  width: 100%;
+  border-radius: 5px;
+  background: #7ea3e6;
+}
+
+.staff-bar[data-today="true"] {
+  background: var(--brand);
+}
+
+.staff-bar-value,
+.staff-upcoming time {
+  font-variant-numeric: tabular-nums;
+  font-size: .88rem;
+}
+
+.staff-chart small {
+  color: var(--muted);
+  font-size: .73rem;
+}
+
+.staff-upcoming li + li {
+  border-top: 1px solid var(--line);
+}
+
+.staff-upcoming button {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  width: 100%;
+  min-height: 52px;
+  gap: 12px;
+  padding: 8px 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.staff-upcoming button > svg {
+  color: var(--brand);
+}
+
+.staff-upcoming button > span {
+  display: grid;
+  gap: 2px;
+  overflow-wrap: anywhere;
+}
+
+.staff-upcoming button strong {
+  font-size: .92rem;
+  font-weight: 600;
 }
 
 .staff-filters {
@@ -170,7 +317,7 @@ button.staff-stat {
 .staff-field > label {
   color: var(--ink);
   font-size: .88rem;
-  font-weight: 800;
+  font-weight: 600;
 }
 
 .staff-panel {
@@ -223,7 +370,7 @@ button.staff-stat {
   width: 35px;
   height: 35px;
   font-size: .76rem;
-  font-weight: 800;
+  font-weight: 600;
   letter-spacing: -.02em;
 }
 
@@ -235,7 +382,7 @@ button.staff-stat {
 
 .staff-row-copy strong {
   font-size: .96rem;
-  font-weight: 800;
+  font-weight: 600;
   overflow-wrap: anywhere;
 }
 
@@ -270,7 +417,7 @@ button.staff-stat {
   background: var(--paper);
   color: var(--muted);
   font-size: .74rem;
-  font-weight: 800;
+  font-weight: 600;
   line-height: 1.3;
   overflow-wrap: anywhere;
 }
@@ -306,7 +453,7 @@ button.staff-stat {
 }
 
 .staff-empty strong {
-  font-weight: 800;
+  font-weight: 600;
 }
 
 .staff-empty p {
@@ -325,7 +472,7 @@ button.staff-stat {
   background: transparent;
   color: var(--brand-strong, var(--brand));
   font: inherit;
-  font-weight: 800;
+  font-weight: 600;
   cursor: pointer;
 }
 
@@ -421,7 +568,7 @@ button.staff-stat {
   min-height: 44px;
   padding: 9px 0;
   color: var(--brand-strong, var(--brand));
-  font-weight: 800;
+  font-weight: 600;
   cursor: pointer;
 }
 
@@ -537,10 +684,6 @@ button.staff-stat {
     min-width: 180px;
   }
 
-  .staff-stat-grid {
-    gap: 13px;
-  }
-
   .staff-stat {
     gap: 6px;
     padding: 15px;
@@ -571,6 +714,11 @@ button.staff-stat {
 }
 
 @media (min-width: 840px) {
+  .staff-overview-grid {
+    grid-template-columns: minmax(0, 1.6fr) minmax(255px, 1fr);
+    align-items: start;
+  }
+
   .staff-detail-grid {
     grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
     gap: 17px;
@@ -586,7 +734,7 @@ button.staff-stat {
   min-height: 44px;
   padding: 9px 0;
   color: var(--brand-strong, var(--brand));
-  font-weight: 800;
+  font-weight: 600;
   cursor: pointer;
 }
 
@@ -594,7 +742,7 @@ button.staff-stat {
   margin: 0 0 6px;
   color: var(--ink);
   font-size: .95rem;
-  font-weight: 800;
+  font-weight: 600;
 }
 
 .staff-workspace .button {

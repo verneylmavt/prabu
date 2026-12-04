@@ -1,0 +1,206 @@
+.access-main,
+.education-main {
+  padding-block: clamp(36px, 6vw, 88px) 72px;
+}
+
+.account-sheet,
+.tb-guide {
+  margin-inline: auto;
+  max-width: 1024px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 32px;
+}
+
+.account-intro,
+.guide-intro {
+  display: grid;
+  align-content: start;
+  justify-items: start;
+}
+
+.account-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  margin-bottom: 12px;
+  color: var(--muted);
+  font-size: .875rem;
+}
+.account-back:hover { color: var(--brand); }
+
+.account-intro h1,
+.guide-intro h1 {
+  max-width: 10em;
+  font-size: clamp(2.5rem, 5vw, 4.75rem);
+  line-height: 1.04;
+  letter-spacing: -.05em;
+  font-weight: 520;
+  text-wrap: balance;
+}
+
+.account-intro p,
+.guide-intro p {
+  max-width: 32ch;
+  margin-top: 16px;
+  font-size: 1rem;
+  color: var(--muted);
+}
+
+.account-body,
+.guide-content { min-width: 0; }
+
+.account-form,
+.account-fields,
+.account-retry {
+  display: grid;
+  gap: 20px;
+}
+
+.account-fields {
+  min-width: 0;
+  margin: 0;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  padding: 0 0 24px;
+}
+
+.account-fields legend,
+.account-demos h2,
+.guide-sources h2 {
+  font-size: .9rem;
+  line-height: 1.4;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.account-fields legend { margin-bottom: 16px; padding: 0; }
+
+.account-form .field,
+.account-password {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  font-size: .875rem;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.account-form .field input,
+.account-form .field select,
+.account-password-control input {
+  width: 100%;
+  min-width: 0;
+  padding: 10px 14px;
+  min-height: 48px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background-color: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: 1rem;
+  font-weight: 450;
+}
+.account-form .field input::placeholder,
+.account-password-control input::placeholder { color: var(--muted); }
+.account-password-control { position: relative; }
+.account-password-control input { padding-right: 52px; }
+.account-password-control .icon-button {
+  position: absolute;
+  inset: 2px 4px auto auto;
+  width: 44px;
+  height: 44px;
+  background: transparent;
+  border: 0;
+}
+
+.account-form .account-submit {
+  width: 100%;
+  min-height: 48px;
+  justify-content: space-between;
+  padding-inline: 20px;
+  border-radius: 24px;
+}
+.account-retry { margin-bottom: 20px; justify-items: start; }
+.account-switch {
+  margin-top: 20px;
+  font-size: .9rem;
+  color: var(--muted);
+}
+.account-switch a,
+.guide-sources a { color: var(--brand-strong); }
+.account-switch a:hover,
+.guide-sources a:hover { text-decoration: underline; }
+
+.account-demos,
+.guide-sources {
+  margin-top: 32px;
+  padding-top: 20px;
+  border-top: 1px solid var(--line);
+}
+.account-demos-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+.account-demos-list .button {
+  min-height: 44px;
+  font-size: .875rem;
+  font-weight: 550;
+  padding-inline: 14px;
+  gap: 8px;
+  color: var(--ink);
+  border-radius: 24px;
+}
+
+.guide-start { margin-top: 24px; }
+.guide-questions {
+  background-color: var(--surface);
+  border-radius: 20px;
+  padding-inline: clamp(16px, 3vw, 32px);
+}
+.guide-question { scroll-margin-top: 24px; }
+.guide-question + .guide-question { border-top: 1px solid var(--line); }
+.guide-question summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding-block: 20px;
+  font-weight: 570;
+  font-size: clamp(1rem, 1.45vw, 1.16rem);
+  line-height: 1.4;
+  list-style: none;
+  cursor: pointer;
+}
+.guide-question summary::-webkit-details-marker { display: none; }
+.guide-question summary:hover { color: var(--brand-strong); }
+.guide-toggle { color: var(--muted); }
+.guide-question[open] .guide-toggle { color: var(--brand); transform: rotate(45deg); }
+.guide-question p { max-width: 56ch; margin-block: -4px 24px; color: var(--muted); line-height: 1.65; }
+.guide-sources { margin-inline: 4px; }
+.guide-sources div { display: flex; gap: 0 24px; flex-wrap: wrap; }
+.guide-sources a { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; font-size: .875rem; }
+
+@media (min-width: 560px) {
+  .account-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (min-width: 780px) {
+  .account-sheet,
+  .tb-guide {
+    grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr);
+    gap: clamp(40px, 6vw, 88px);
+    align-items: start;
+  }
+  .account-body {
+    padding: clamp(24px, 3vw, 40px);
+    border-radius: 24px;
+    background: var(--surface);
+  }
+  .account-intro { padding-top: 8px; }
+  .account-back { margin-bottom: 36px; }
+  .tb-guide { padding-block: 16px; }
+}

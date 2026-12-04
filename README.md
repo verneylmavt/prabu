@@ -44,4 +44,4 @@ npx playwright install chromium
 npm run test:e2e
 ```
 
-The Playwright server starts on port 3101 with an isolated demo database. The hero photograph is generated imagery for this project.
+The Playwright server starts on port 3101 with an isolated demo database. The blue lung illustration on the home page was generated for this project.

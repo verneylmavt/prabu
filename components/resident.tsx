@@ -99,7 +99,7 @@ function Feedback({ message, error = false }: { message: string; error?: boolean
 function ScreeningHistory({ screenings }: { screenings: Screening[] }) {
   const history = [...screenings].sort((a, b) => b.submittedAt.localeCompare(a.submittedAt));
   return (
-    <section className="resident-panel">
+    <section className="resident-panel resident-history">
       <h2>Riwayat skrining</h2>
       {history.length === 0 ? (
         <p>Belum ada skrining yang dikirim.</p>
@@ -284,9 +284,9 @@ function ReminderList({ reminders, submitAction }: { reminders: Reminder[]; subm
 }
 
 const services = [
-  { id: "screening", title: "Skrining mandiri", detail: "Isi dan lihat hasil tinjauan", Icon: ClipboardList, color: "" },
-  { id: "treatment", title: "Pantau obat TB", detail: "Catat obat dan lihat jadwal", Icon: Pill, color: " resident-icon-green" },
-  { id: "contacts", title: "Kontak erat", detail: "Pantau terapi pencegahan", Icon: UsersRound, color: " resident-icon-warm" },
+  { id: "screening", title: "Skrining mandiri", detail: "Gejala dan hasil tinjauan", Icon: ClipboardList },
+  { id: "treatment", title: "Pantau obat TB", detail: "Kalender minum obat", Icon: Pill },
+  { id: "contacts", title: "Kontak erat", detail: "Terapi pencegahan", Icon: UsersRound },
 ] as const;
 
 function Overview({ workspace, navigate, submitAction }: Pick<ResidentProps, "workspace" | "navigate" | "submitAction">) {
@@ -300,15 +300,12 @@ function Overview({ workspace, navigate, submitAction }: Pick<ResidentProps, "wo
     <div className="resident-overview">
       <section className="resident-welcome">
         <h1>{name ? "Halo, " + name : "Beranda warga"}</h1>
-        <p>Isi skrining, catat obat, dan cek jadwal kontrol Anda.</p>
-        <button type="button" className="button button-primary" onClick={() => navigate("screening")}>
-          Mulai skrining <ArrowRight size={17} aria-hidden="true" />
-        </button>
+        <p><CalendarDays size={16} aria-hidden="true" /><time dateTime={workspace.today}>{formatDate(workspace.today, true)}</time></p>
       </section>
       <div className="resident-services" aria-label="Layanan warga">
-        {services.map(({ id, title, detail, Icon, color }) => (
+        {services.map(({ id, title, detail, Icon }) => (
           <button className="resident-service" key={id} type="button" onClick={() => navigate(id)}>
-            <span className={"resident-icon" + color}><Icon size={20} aria-hidden="true" /></span>
+            <span className="resident-icon"><Icon size={22} strokeWidth={1.6} aria-hidden="true" /></span>
             <span className="resident-service-copy"><strong>{title}</strong><small>{detail}</small></span>
             <ChevronRight size={16} aria-hidden="true" />
           </button>
@@ -316,7 +313,7 @@ function Overview({ workspace, navigate, submitAction }: Pick<ResidentProps, "wo
       </div>
       <div className="resident-grid">
         <ReminderList reminders={workspace.reminders} submitAction={submitAction} />
-        <section className="resident-panel">
+        <section className="resident-panel resident-next-visit">
           <h2>Kontrol berikutnya</h2>
           {appointment ? <AppointmentRow appointment={appointment} /> : <p>Belum ada kontrol yang dijadwalkan.</p>}
         </section>
@@ -459,12 +456,12 @@ export function DoseCalendar({ care, today, submitAction }: { care: CareCase; to
   }
 
   return (
-    <section className="resident-panel" aria-label="Kalender minum obat">
+    <section className="resident-panel resident-calendar-sheet" aria-label="Kalender minum obat">
       <div className="resident-calendar-head">
+        <h2 aria-live="polite">{monthName(month)}</h2>
         <button type="button" className="resident-icon-button" aria-label="Bulan sebelumnya" disabled={busy} onClick={() => moveMonth(-1)}>
           <ChevronLeft size={19} aria-hidden="true" />
         </button>
-        <h2 aria-live="polite">{monthName(month)}</h2>
         <button type="button" className="resident-icon-button" aria-label="Bulan berikutnya" disabled={busy} onClick={() => moveMonth(1)}>
           <ChevronRight size={19} aria-hidden="true" />
         </button>
@@ -546,7 +543,7 @@ function ActiveCare({
   if (followup || care.status === "restart" || care.overdueDates.length > 0) tone = "attn";
 
   return (
-    <div className="resident-grid">
+    <div className="resident-grid resident-care-layout">
       <DoseCalendar care={care} today={today} submitAction={submitAction} />
       <div className="resident-stack">
         <section className="resident-panel">

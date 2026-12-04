@@ -160,18 +160,55 @@ function Rows({ rows, onOpen }: { rows: Row[]; onOpen: (target: RecordTarget) =>
   );
 }
 
+function ScreeningWeek({ screenings, today }: { screenings: Screening[]; today: string }) {
+  const week = Array.from({ length: 7 }, (_, index) => {
+    const day = new Date(today + "T12:00:00Z");
+    day.setUTCDate(day.getUTCDate() - 6 + index);
+    const date = day.toISOString().slice(0, 10);
+    return { date, label: day.toLocaleDateString("id-ID", { weekday: "short", timeZone: "UTC" }), count: 0 };
+  });
+  const daysByDate = new Map(week.map((day) => [day.date, day]));
+  for (const screening of screenings) {
+    const day = daysByDate.get(calendarDay(screening.submittedAt));
+    if (day) day.count++;
+  }
+  const peak = Math.max(1, ...week.map((day) => day.count));
+  return (
+    <figure className="staff-week">
+      <figcaption><h2>Skrining masuk</h2><span>7 hari terakhir</span></figcaption>
+      <ol className="staff-chart">
+        {week.map(({ date, label, count }) => (
+          <li key={date} aria-label={formatDate(date) + ", " + count + " skrining"}>
+            <span className="staff-bar-area" aria-hidden="true">
+              <span className="staff-bar" data-today={date === today} style={{ height: (count / peak) * 100 + "%" }} />
+            </span>
+            <span className="staff-bar-value" aria-hidden="true">{count}</span>
+            <small aria-hidden="true">{label}</small>
+          </li>
+        ))}
+      </ol>
+    </figure>
+  );
+}
+
 function Overview({
-  screenings, cases, villageName, navigate, onOpen,
+  screenings, cases, appointments, today, villageName, navigate, onOpen,
 }: {
   screenings: Screening[];
   cases: CareCase[];
+  appointments: Appointment[];
+  today: string;
   villageName: (id: string) => string;
   navigate?: (tab: StaffTab) => void;
   onOpen: (target: RecordTarget) => void;
 }) {
   const patientCount = cases.filter((record) => record.kind === "patient").length;
   const counts = [screenings.length, patientCount, cases.length - patientCount];
-  const icons = ["", "staff-tone-green", "staff-tone-warn"];
+  const caseById = new Map(cases.map((record) => [record.id, record]));
+  const nextVisits = appointments.flatMap((visit) => {
+    const record = caseById.get(visit.caseId);
+    return record && !record.convertedCaseId && visit.status === "scheduled" && visit.date >= today ? [{ visit, record }] : [];
+  }).sort((a, b) => a.visit.date.localeCompare(b.visit.date) || a.visit.time.localeCompare(b.visit.time)).slice(0, 3);
   const overdue = cases.filter((record) => datesForDoseReview(record).length > 0);
   const contactsForAssessment = cases.filter(needsAssessmentFollowup);
   const newScreenings = screenings.filter((record) => record.status === "unexamined" || record.status === "pending");
@@ -206,7 +243,7 @@ function Overview({
           const { title, icon: Icon } = LIST_TABS[tab];
           const content = (
             <>
-              <span className={"staff-icon-tile " + icons[index]}><Icon size={19} aria-hidden="true" /></span>
+              <span className="staff-icon-tile"><Icon size={18} aria-hidden="true" /></span>
               <strong>{counts[index]}</strong>
               <span className="staff-stat-label">{title}</span>
             </>
@@ -216,17 +253,35 @@ function Overview({
             : <div className="staff-stat" key={tab}>{content}</div>;
         })}
       </div>
-      <section className="staff-workspace" aria-labelledby="staff-tasks-title">
-        <div className="staff-section-heading">
-          <div>
-            <h2 id="staff-tasks-title">Perlu ditindaklanjuti</h2>
-            <p>Skrining, pemeriksaan kontak erat, dan catatan obat yang perlu ditindaklanjuti.</p>
+      <div className="staff-overview-grid">
+        <section className="staff-queue" aria-labelledby="staff-tasks-title">
+          <div className="staff-section-heading">
+            <div>
+              <h2 id="staff-tasks-title">Perlu ditindaklanjuti</h2>
+            </div>
           </div>
-        </div>
-        {rows.length
-          ? <Rows rows={rows} onOpen={onOpen} />
-          : <Empty title="Tidak ada tindak lanjut" message="Skrining dan pemantauan obat yang perlu diperiksa akan muncul di sini." />}
-      </section>
+          {rows.length
+            ? <Rows rows={rows} onOpen={onOpen} />
+            : <Empty title="Tidak ada tindak lanjut" message="Skrining dan pemantauan obat yang perlu diperiksa akan muncul di sini." />}
+        </section>
+        <aside className="staff-desk-side">
+          <ScreeningWeek screenings={screenings} today={today} />
+          <section className="staff-upcoming">
+            <h2>Kontrol terdekat</h2>
+            {nextVisits.length ? <ul>
+              {nextVisits.map(({ visit, record }) => (
+                <li key={visit.id}>
+                  <button type="button" onClick={() => onOpen({ tab: record.kind === "patient" ? "patients" : "contacts", id: record.id })}>
+                    <CalendarDays size={17} aria-hidden="true" />
+                    <span><strong>{record.person.name}</strong><small>{formatDate(visit.date)}</small></span>
+                    <time>{visit.time}</time>
+                  </button>
+                </li>
+              ))}
+            </ul> : <p>Belum ada jadwal kontrol.</p>}
+          </section>
+        </aside>
+      </div>
     </>
   );
 }
@@ -929,7 +984,8 @@ export function StaffWorkspace({
         </button>
       )}
       {active === "overview"
-        ? <Overview screenings={screenings} cases={cases} villageName={villageName} navigate={navigate} onOpen={open} />
+        ? <Overview screenings={screenings} cases={cases} appointments={workspace.appointments} today={workspace.today}
+          villageName={villageName} navigate={navigate} onOpen={open} />
         : <RecordList key={active + "-" + villageId} tab={active} screenings={screenings} cases={cases}
           today={workspace.today} villageName={villageName} onOpen={open} />}
     </div>
