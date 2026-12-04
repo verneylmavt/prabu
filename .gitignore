@@ -1,0 +1,13 @@
+/node_modules/
+/.next/
+/.next-e2e*/
+/.data/
+/.hallmark/
+/playwright-report/
+/test-results/
+/.env
+/.env.*
+!/.env.example
+*.log
+*.tsbuildinfo
+next-env.d.ts

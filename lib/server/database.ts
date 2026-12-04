@@ -1,0 +1,220 @@
+import { mkdirSync } from "node:fs";
+import path from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import { localDay, offsetDays, questions, villages } from "./calendar";
+import type { Role } from "./contracts";
+import { passwordHash } from "./credentials";
+
+export const demoEnabled = process.env.TB_DEMO_MODE !== "0";
+const databaseMode = demoEnabled ? "demo" : "pilot";
+const databaseInstances = globalThis as typeof globalThis & { tbDatabases?: Map<string, DatabaseSync> };
+
+export function database(): DatabaseSync {
+  const override = process.env.TB_DB_PATH;
+  // The database is runtime storage and must stay out of build tracing.
+  const filename = override
+    ? path.resolve(/* turbopackIgnore: true */ override)
+    : path.join(process.cwd(), ".data", `${databaseMode}.sqlite`);
+  const existing = databaseInstances.tbDatabases?.get(filename);
+  if (existing) return existing;
+
+  mkdirSync(path.dirname(filename), { recursive: true });
+  const db = new DatabaseSync(filename);
+  db.exec("PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000;");
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS metadata (
+      key TEXT PRIMARY KEY,
+      value TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS users (
+      id INTEGER PRIMARY KEY,
+      role TEXT NOT NULL CHECK(role IN ('resident', 'kader', 'staff')),
+      name TEXT NOT NULL,
+      nik TEXT NOT NULL DEFAULT '',
+      gender TEXT NOT NULL DEFAULT '',
+      phone TEXT NOT NULL DEFAULT '',
+      address TEXT NOT NULL DEFAULT '',
+      village_id TEXT NOT NULL DEFAULT '',
+      email TEXT NOT NULL UNIQUE,
+      password_hash TEXT NOT NULL,
+      weight REAL,
+      height REAL
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS residents_nik ON users(nik) WHERE role = 'resident';
+    CREATE TABLE IF NOT EXISTS sessions (
+      token_hash TEXT PRIMARY KEY,
+      user_id INTEGER NOT NULL REFERENCES users(id),
+      expires_at INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS sessions_expiry ON sessions(expires_at);
+    CREATE TABLE IF NOT EXISTS login_attempts (
+      email TEXT PRIMARY KEY,
+      failures INTEGER NOT NULL,
+      expires_at INTEGER NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS care_cases (
+      id INTEGER PRIMARY KEY,
+      user_id INTEGER REFERENCES users(id),
+      kind TEXT NOT NULL CHECK(kind IN ('patient','contact')),
+      name TEXT NOT NULL,
+      nik TEXT NOT NULL,
+      gender TEXT NOT NULL,
+      phone TEXT NOT NULL,
+      address TEXT NOT NULL,
+      village_id TEXT NOT NULL,
+      email TEXT NOT NULL DEFAULT '',
+      status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','active','completed','restart')),
+      assessment TEXT NOT NULL DEFAULT 'pending' CHECK(assessment IN ('pending','negative','positive')),
+      notes TEXT NOT NULL DEFAULT '',
+      treatment_notes TEXT NOT NULL DEFAULT '',
+      source_case_id INTEGER REFERENCES care_cases(id),
+      converted_case_id INTEGER REFERENCES care_cases(id),
+      code TEXT UNIQUE,
+      start_date TEXT,
+      end_date TEXT,
+      activated_on TEXT,
+      completed_on TEXT,
+      created_at TEXT NOT NULL,
+      archived_at TEXT
+    );
+    CREATE INDEX IF NOT EXISTS care_cases_user ON care_cases(user_id);
+    CREATE INDEX IF NOT EXISTS care_cases_village ON care_cases(village_id);
+    CREATE TABLE IF NOT EXISTS screenings (
+      id INTEGER PRIMARY KEY,
+      user_id INTEGER NOT NULL REFERENCES users(id),
+      status TEXT NOT NULL DEFAULT 'unexamined' CHECK(status IN ('unexamined','pending','negative','positive')),
+      notes TEXT NOT NULL DEFAULT '',
+      answers TEXT NOT NULL,
+      submitted_at TEXT NOT NULL,
+      converted_case_id INTEGER REFERENCES care_cases(id),
+      archived_at TEXT
+    );
+    CREATE INDEX IF NOT EXISTS screenings_user ON screenings(user_id);
+    CREATE TABLE IF NOT EXISTS doses (
+      case_id INTEGER NOT NULL REFERENCES care_cases(id),
+      date TEXT NOT NULL,
+      PRIMARY KEY(case_id, date)
+    );
+    CREATE TABLE IF NOT EXISTS followups (
+      id INTEGER PRIMARY KEY,
+      case_id INTEGER NOT NULL REFERENCES care_cases(id),
+      date TEXT NOT NULL,
+      notes TEXT NOT NULL,
+      recorded_at TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS appointments (
+      id INTEGER PRIMARY KEY,
+      case_id INTEGER NOT NULL REFERENCES care_cases(id),
+      date TEXT NOT NULL,
+      time TEXT NOT NULL,
+      notes TEXT NOT NULL DEFAULT '',
+      status TEXT NOT NULL DEFAULT 'scheduled' CHECK(status IN ('scheduled','attended','missed','cancelled'))
+    );
+    CREATE TABLE IF NOT EXISTS read_reminders (
+      user_id INTEGER NOT NULL REFERENCES users(id),
+      reminder_id TEXT NOT NULL,
+      PRIMARY KEY(user_id, reminder_id)
+    );
+  `);
+
+  atomic(db, () => {
+    const configuredMode = db.prepare("SELECT value FROM metadata WHERE key = 'mode'").get();
+    if (configuredMode && configuredMode.value !== databaseMode) {
+      throw new Error("TB_DB_PATH is already initialized with a different demo setting.");
+    }
+    db.prepare("INSERT OR IGNORE INTO metadata (key, value) VALUES ('mode', ?)").run(databaseMode);
+    if (demoEnabled) initializeDemo(db);
+    else initializePilot(db);
+  });
+
+  databaseInstances.tbDatabases ??= new Map();
+  databaseInstances.tbDatabases.set(filename, db);
+  return db;
+}
+
+export function atomic<T>(db: DatabaseSync, operation: () => T): T {
+  db.exec("BEGIN IMMEDIATE");
+  try {
+    const result = operation();
+    db.exec("COMMIT");
+    return result;
+  } catch (error) {
+    db.exec("ROLLBACK");
+    throw error;
+  }
+}
+
+export const demoEmail: Record<Role, string> = {
+  resident: "warga@example.test",
+  kader: "kader@example.test",
+  staff: "petugas@example.test",
+};
+
+function initializeDemo(db: DatabaseSync) {
+  if (db.prepare("SELECT 1 FROM metadata WHERE key = 'demo_initialized'").get()) return;
+
+  const hash = passwordHash("Demo-TB-2026!");
+  const createUser = db.prepare(`
+    INSERT INTO users (role, name, nik, gender, phone, address, village_id, email, password_hash, weight, height)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `);
+  const createResident = (name: string, number: number, gender: string, address: string, villageId: string, email: string) => Number(
+    createUser.run("resident", name, String(1000000000000000 + number), gender, `08000000${String(number).padStart(4, "0")}`,
+      address, villageId, email, hash, null, null).lastInsertRowid,
+  );
+  const villageId = "kesamben-wetan";
+  const resident = createResident("Dewi Anggraini", 1, "Perempuan", "Dusun Wetan", villageId, demoEmail.resident);
+  const tri = createResident("Tri Mulyani", 2, "Perempuan", "Dusun Kesamben", villageId, "tri@example.test");
+  const adit = createResident("Aditya Pratama", 3, "Laki-laki", "Dusun Gempol", villageId, "aditya@example.test");
+  const rina = createResident("Rina Lestari", 4, "Perempuan", "Dusun Krajan", "randegansari", "rina@example.test");
+  const budi = createResident("Budi Santoso", 5, "Laki-laki", "Dusun Wetan", villageId, "budi@example.test");
+
+  createUser.run("kader", "Nisa Kurnia", "", "", "", "", villageId, demoEmail.kader, hash, null, null);
+  createUser.run("staff", "Ratri Handayani", "", "", "", "", "", demoEmail.staff, hash, null, null);
+
+  const now = new Date().toISOString();
+  const today = localDay();
+  const createScreening = db.prepare("INSERT INTO screenings (user_id,status,answers,submitted_at) VALUES (?,?,?,?)");
+  const sample = (positiveAnswers: string[]) => JSON.stringify(Object.fromEntries(questions.map(({ id }) => [id, positiveAnswers.includes(id)])));
+  createScreening.run(tri, "unexamined", sample(["cough", "fatigue"]), now);
+  createScreening.run(adit, "pending", sample(["fever", "sweats"]), now);
+  createScreening.run(rina, "positive", sample(["cough", "weight"]), now);
+
+  const createCase = db.prepare(`
+    INSERT INTO care_cases (user_id,kind,name,nik,gender,phone,address,village_id,email,status,assessment,code,start_date,end_date,activated_on,source_case_id,created_at)
+    SELECT id,?,name,nik,gender,phone,address,village_id,email,?,?,?,?,?,?,?,? FROM users WHERE id = ?
+  `);
+  const start = offsetDays(today, -6);
+  const end = offsetDays(today, 24);
+  const patient = Number(createCase.run("patient", "active", "positive", "12688888", start, end, start, null, now, resident).lastInsertRowid);
+  const source = Number(createCase.run("patient", "pending", "positive", null, null, null, null, null, now, adit).lastInsertRowid);
+  const contact = Number(createCase.run("contact", "pending", "negative", "1265555", today, offsetDays(today, 20), null, source, now, resident).lastInsertRowid);
+  const budiCase = Number(createCase.run("contact", "active", "negative", "1265556", start, end, start, patient, now, budi).lastInsertRowid);
+  const createDose = db.prepare("INSERT INTO doses (case_id,date) VALUES (?,?)");
+  for (const days of [-6, -5, -4, -2, -1]) createDose.run(patient, offsetDays(today, days));
+  for (const days of [-6, -5, -4, -3, -2, -1]) createDose.run(budiCase, offsetDays(today, days));
+  db.prepare("INSERT INTO appointments (case_id,date,time,notes) VALUES (?,?,?,?)")
+    .run(patient, offsetDays(today, 2), "09:00", "Kontrol di Puskesmas Driyorejo.");
+  db.prepare("INSERT INTO appointments (case_id,date,time,notes) VALUES (?,?,?,?)")
+    .run(contact, offsetDays(today, 7), "10:00", "Tindak lanjut pencegahan TB.");
+  db.prepare("INSERT INTO metadata (key,value) VALUES ('demo_initialized','1')").run();
+}
+
+function initializePilot(db: DatabaseSync) {
+  for (const role of ["staff", "kader"] as const) {
+    const prefix = role === "staff" ? "TB_STAFF" : "TB_KADER";
+    const email = process.env[`${prefix}_EMAIL`]?.trim().toLowerCase();
+    const password = process.env[`${prefix}_PASSWORD`];
+    if (!email && !password) continue;
+    const name = process.env[`${prefix}_NAME`]?.trim() || (role === "staff" ? "Petugas Puskesmas" : "Kader Puskesmas");
+    const villageId = role === "kader" ? process.env.TB_KADER_VILLAGE ?? villages[0].id : "";
+    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !password || password.length < 12 || password.length > 120 || (role === "kader" && !villages.some((village) => village.id === villageId))) {
+      throw new Error(`Invalid pilot bootstrap configuration for ${prefix}.`);
+    }
+    const account = db.prepare("SELECT role FROM users WHERE email = ?").get(email);
+    if (account?.role === role) continue;
+    if (account) throw new Error(`Email for ${prefix} is already registered for a different role.`);
+    db.prepare("INSERT INTO users (role,name,village_id,email,password_hash) VALUES (?,?,?,?,?)")
+      .run(role, name, villageId, email, passwordHash(password));
+  }
+}
