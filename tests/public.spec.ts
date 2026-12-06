@@ -1,33 +1,49 @@
 import { expect, test } from "@playwright/test";
+import type { Workspace } from "../lib/server/contracts";
 
-test("the public landing page remains usable at narrow and desktop widths", async ({ page }) => {
-  const pageErrors: string[] = [];
-  page.on("pageerror", (error) => pageErrors.push(error.message));
-
-  for (const width of [320, 390, 1280]) {
+test("the public services fit in the first viewport at all four widths", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", error => errors.push(error.message));
+  for (const width of [320, 390, 768, 1280]) {
     await page.setViewportSize({ width, height: 800 });
     await page.goto("/");
-    await expect(page).toHaveTitle("Teman TB");
-    await expect(page.getByRole("heading", { name: "Skrining dan pendampingan TB" })).toBeVisible();
-    const hero = page.getByRole("img", { name: /paru-paru dan cabang saluran napas/ });
-    await expect.poll(() => hero.evaluate((node) => (node as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
-    const action = page.getByRole("link", { name: "Mulai skrining", exact: true });
-    await expect(action).toBeInViewport({ ratio: 1 });
-    await expect(action).toHaveAttribute("href", "/masuk?tujuan=screening");
-    const dimensions = await page.evaluate(() => ({
-      client: document.documentElement.clientWidth,
-      scroll: document.documentElement.scrollWidth,
-    }));
-    expect(dimensions.scroll).toBe(dimensions.client);
+    await expect(page.getByRole("heading", { name: "Layanan TB untuk warga" })).toBeVisible();
+    const services = page.getByRole("navigation", { name: "Layanan warga" });
+    for (const label of ["Skrining", "Obat", "Kontak erat", "Edukasi"]) {
+      const link = services.getByRole("link", { name: label, exact: true });
+      await expect(link).toBeInViewport({ ratio: 1 });
+      const box = await link.boundingBox();
+      expect(box?.width).toBeGreaterThanOrEqual(44);
+      expect(box?.height).toBeGreaterThanOrEqual(44);
+    }
+    await expect.poll(() => page.locator(".feature-lungs").evaluate(node => (node as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
   }
-
-  await page.getByRole("link", { name: "Lihat layanan", exact: true }).click();
-  await expect(page).toHaveURL(/#layanan$/);
-  await expect(page.getByRole("heading", { name: "Layanan untuk warga" })).toBeInViewport();
-  await page.getByRole("link", { name: /Pantau minum obat/ }).click();
+  await page.getByRole("link", { name: "Obat", exact: true }).click();
   await expect(page).toHaveURL(/masuk\?tujuan=treatment$/);
   await expect(page.getByRole("heading", { name: "Masuk ke Teman TB" })).toBeVisible();
-  expect(pageErrors).toEqual([]);
+  expect(errors).toEqual([]);
+});
+
+test("a visitor can begin screening in one tap and submit the same answers after sign-in", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("link", { name: "Skrining", exact: true }).click();
+  await expect(page).toHaveTitle("Skrining mandiri | Teman TB");
+  const initial: Workspace = (await (await page.request.get("/api/workspace")).json()).data;
+  expect(initial.user).toBeNull();
+  for (const [index, question] of initial.questions.entries()) {
+    await expect(page.getByText(question.text, { exact: true })).toBeVisible();
+    await page.getByRole("radio", { name: index === 0 ? "Ya" : "Tidak", exact: true }).check();
+    await page.getByRole("button", { name: "Lanjut", exact: true }).click();
+  }
+  await page.getByRole("button", { name: "Masuk untuk mengirim" }).click();
+  await page.getByRole("button", { name: "Warga", exact: true }).click();
+  await expect(page.getByRole("checkbox", { name: /Saya setuju/ })).not.toBeChecked();
+  await page.getByRole("checkbox", { name: /Saya setuju/ }).check();
+  await page.getByRole("button", { name: "Kirim skrining" }).click();
+  await expect(page.getByRole("heading", { name: "Skrining berhasil dikirim" })).toBeVisible();
+  const result: Workspace = (await (await page.request.get("/api/workspace")).json()).data;
+  expect(result.screenings.some(record => initial.questions.every((q, i) => record.answers[q.id] === (i === 0)))).toBe(true);
 });
 
 test("home guide links open the matching TB answer", async ({ page }) => {
@@ -41,4 +57,14 @@ test("home guide links open the matching TB answer", async ({ page }) => {
     await expect(page).toHaveURL(new RegExp(`/kenali-tb#${id}$`));
     await expect(page.locator(`details#${id} > p`)).toBeVisible();
   }
+});
+
+test("signing in midway preserves guest answers and resumes at the first unanswered question", async ({ page }) => {
+  await page.goto("/masuk?tujuan=screening");
+  await page.getByRole("radio", { name: "Ya", exact: true }).check();
+  await page.getByRole("button", { name: "Masuk", exact: true }).click();
+  await page.getByRole("button", { name: "Warga", exact: true }).click();
+  await expect(page.getByText(/Pertanyaan 2 dari/)).toBeVisible();
+  await page.getByRole("button", { name: "Kembali", exact: true }).click();
+  await expect(page.getByRole("radio", { name: "Ya", exact: true })).toBeChecked();
 });

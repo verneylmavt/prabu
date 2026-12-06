@@ -1,4 +1,5 @@
 import type { DatabaseSync } from "node:sqlite";
+import { updatedAppointmentNotes } from "../appointment-notes";
 import { localDay, looksLikeDay, offsetDays, questions, villages } from "./calendar";
 import type { Person, User } from "./contracts";
 import { passwordHash, SESSION_DURATION, sessionHash, sessionToken, verifyPassword } from "./credentials";
@@ -445,7 +446,7 @@ function staffAction(db: DatabaseSync, action: string, data: Payload) {
     case "update-appointment": {
       const appointmentId = id(data.appointmentId);
       const appointment = db.prepare(`
-        SELECT a.case_id AS caseId,a.date,a.time,a.status,c.converted_case_id AS convertedCaseId
+        SELECT a.case_id AS caseId,a.date,a.time,a.status,a.notes,c.converted_case_id AS convertedCaseId
         FROM appointments a JOIN care_cases c ON c.id = a.case_id
         WHERE a.id = ? AND c.archived_at IS NULL
       `).get(appointmentId);
@@ -462,8 +463,10 @@ function staffAction(db: DatabaseSync, action: string, data: Payload) {
       if (status === "scheduled" && db.prepare(`
         SELECT 1 FROM appointments WHERE case_id = ? AND date = ? AND time = ? AND status = 'scheduled' AND id <> ?
       `).get(appointment.caseId, date, time, appointmentId)) throw new ActionError("Jadwal kontrol tersebut sudah ada.", 409);
-      db.prepare("UPDATE appointments SET status = ?, date = ?, time = ?, notes = COALESCE(?, notes) WHERE id = ?")
-        .run(status, date, time, note(data.notes), appointmentId);
+      const moved = date !== appointment.date || time !== appointment.time;
+      const notes = updatedAppointmentNotes(String(appointment.notes), note(data.notes), moved);
+      db.prepare("UPDATE appointments SET status = ?, date = ?, time = ?, notes = ? WHERE id = ?")
+        .run(status, date, time, notes, appointmentId);
       return;
     }
     case "record-followup": {

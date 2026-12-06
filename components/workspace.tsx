@@ -9,6 +9,7 @@ import { ResidentWorkspace } from "@/components/resident";
 import { Wordmark } from "@/components/site";
 import { StaffWorkspace } from "@/components/staff";
 import type { Workspace } from "@/lib/server/contracts";
+import { clearScreeningDraft, getScreeningDraft } from "@/lib/screening-draft";
 import { loadWorkspace } from "@/lib/workspace-client";
 
 type ResidentTab = "overview" | "screening" | "treatment" | "contacts" | "education";
@@ -107,6 +108,7 @@ export function WorkspaceShell() {
     setError("");
     try {
       await submitAction("logout");
+      clearScreeningDraft();
       setWorkspace(null);
       router.replace("/");
     } catch (cause) {
@@ -132,19 +134,22 @@ export function WorkspaceShell() {
   const staffTab = staffNav.find(({ id }) => id === requestedTab)?.id ?? "overview";
   const items = isResident ? residentNav : staffNav;
   const selected = isResident ? residentTab : staffTab;
+  const navigation = (
+    <nav className="workspace-nav" aria-label="Ruang layanan">
+      {items.map(({ id, label, icon: Icon }) => (
+        <Link href={tabPath(id)} key={id} aria-current={id === selected ? "page" : undefined}>
+          <Icon size={20} aria-hidden="true" /><span>{label}</span>
+        </Link>
+      ))}
+    </nav>
+  );
 
   return (
-    <div className="workspace-shell">
+    <div className={isResident ? "workspace-shell" : "workspace-shell staff-shell"}>
       <header className="workspace-header">
         <div className="site-width workspace-header-inner">
           <Wordmark workspace />
-          <nav className="workspace-nav" aria-label="Ruang layanan">
-            {items.map(({ id, label, icon: Icon }) => (
-              <Link href={tabPath(id)} key={id} aria-current={id === selected ? "page" : undefined}>
-                <Icon size={19} aria-hidden="true" /><span>{label}</span>
-              </Link>
-            ))}
-          </nav>
+          {isResident && navigation}
           <div className="workspace-user">
             <span className="role-label">{roleName[user.role]}</span>
             <button type="button" className="icon-button" aria-label="Muat ulang data" title="Muat ulang data" disabled={loading || leaving} onClick={refreshNow}>
@@ -156,12 +161,13 @@ export function WorkspaceShell() {
           </div>
         </div>
       </header>
+      {!isResident && navigation}
       <main className="site-width workspace-main" aria-busy={loading}>
         {error && <p role="alert" className="form-message error workspace-error">{error}</p>}
         {isResident
           ? residentTab === "education"
             ? <Education embedded />
-            : <ResidentWorkspace active={residentTab} workspace={workspace} submitAction={submitAction} navigate={(tab) => router.push(tabPath(tab))} />
+            : <ResidentWorkspace screeningDraft={getScreeningDraft(user.id)} onScreeningSent={clearScreeningDraft} active={residentTab} workspace={workspace} submitAction={submitAction} navigate={(tab) => router.push(tabPath(tab))} />
           : <StaffWorkspace active={staffTab} workspace={workspace} submitAction={submitAction} navigate={(tab) => router.push(tabPath(tab))} />}
       </main>
     </div>

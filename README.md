@@ -15,7 +15,7 @@ Open [Teman TB](http://127.0.0.1:3100), select **Masuk**, and choose **Warga**, 
 
 ## Workflows
 
-- **Warga** can register, submit a symptom questionnaire with consent, and see the clinic review status. A clinic-issued medication number activates the appropriate TB or preventive-treatment calendar. The resident can log today's or a previous day's dose, view follow-up appointments, and acknowledge in-app reminders.
+- **Warga** can open **Skrining** from the home page and answer the questionnaire before signing in. Answers stay in the current tab until the resident signs in or registers and consents to submit them for clinic review. Refreshing or closing the tab clears the unfinished guest questionnaire. A clinic-issued medication number activates the appropriate TB or preventive-treatment calendar. The resident can log today's or a previous day's dose, view follow-up appointments, and acknowledge in-app reminders.
 - **Kader** can review screenings, patient and close-contact records, and follow-up items for their assigned village. The record's **Telepon** action opens the device dialer.
 - **Petugas** can view one village or all configured villages, record screening results, enroll confirmed patients, link close contacts to a source case, and manage treatment plans, medication numbers, appointments, and follow-up.
 - **Kenali TB** is public and includes TB education with links to the Indonesian Ministry of Health and WHO.

@@ -1,7 +1,8 @@
 "use client";
 
-import { ArrowRight, ArrowUpRight, Plus } from "lucide-react";
+import { ArrowRight, ArrowUpRight, ChevronDown } from "lucide-react";
 import Link from "next/link";
+import Image from "next/image";
 import { useEffect } from "react";
 import "./access-education.css";
 
@@ -34,17 +35,20 @@ export function Education({ embedded = false }: { embedded?: boolean }) {
   return (
     <section className="tb-guide" aria-labelledby="education-title">
       <header className="guide-intro">
-        <h1 id="education-title">Kenali TB</h1>
-        <p>Pahami gejala, cara penularan, dan langkah untuk mendapatkan bantuan.</p>
-        <Link className="button button-primary guide-start" href={embedded ? "/ruang?tab=screening" : "/masuk?tujuan=screening"}>
-          Mulai skrining <ArrowRight size={17} aria-hidden="true" />
-        </Link>
+        <div className="guide-intro-copy">
+          <h1 id="education-title">Kenali TB</h1>
+          <p>Pahami gejala, cara penularan, dan langkah untuk mendapatkan bantuan.</p>
+          <Link className="button button-primary guide-start" href={embedded ? "/ruang?tab=screening" : "/masuk?tujuan=screening"}>
+            Mulai skrining <ArrowRight size={17} aria-hidden="true" />
+          </Link>
+        </div>
+        <Image className="guide-anatomy" src="/media/lungs.webp" width={960} height={960} sizes="(max-width: 600px) 30vw, 175px" alt="Ilustrasi paru-paru" />
       </header>
       <div className="guide-content">
         <section className="guide-questions" aria-label="Pertanyaan tentang TB">
           {topics.map(({ id, title, answer }, index) => (
             <details id={id} className="guide-question" open={index === 0 ? true : undefined} key={title}>
-              <summary><span>{title}</span><Plus size={18} className="guide-toggle" aria-hidden="true" /></summary>
+              <summary><span>{title}</span><ChevronDown size={19} className="guide-toggle" aria-hidden="true" /></summary>
               <p>{answer}</p>
             </details>
           ))}

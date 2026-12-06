@@ -56,6 +56,7 @@ test("a visitor can read the education page, register, submit screening and see 
 
   await page.getByRole("link", { name: "Mulai skrining", exact: true }).click();
   await expect(page).toHaveURL(/\/masuk\?tujuan=screening$/);
+  await page.locator(".guest-signin").getByRole("button", { name: "Masuk", exact: true }).click();
   await page.getByRole("link", { name: "Daftar akun" }).click();
   await page.getByLabel("Nama lengkap").fill(resident.name);
   await page.getByLabel("NIK", { exact: true }).fill(resident.nik);
@@ -78,7 +79,8 @@ test("a visitor can read the education page, register, submit screening and see 
   expect(initial.user?.email).toBe(resident.email);
   expect(initial.user?.weight).toBe(60.5);
   expect(initial.user?.height).toBe(163);
-  await expect(page.getByRole("button", { name: "Lanjut", exact: true })).toBeDisabled();
+  await page.getByRole("button", { name: "Lanjut", exact: true }).click();
+  await expect(page.getByRole("main").getByRole("alert")).toHaveText("Pilih Ya atau Tidak untuk melanjutkan.");
   for (const [index, question] of initial.questions.entries()) {
     await expect(page.getByText(question.text, { exact: true })).toBeVisible();
     await page.getByRole("radio", { name: index === 0 ? "Ya" : "Tidak", exact: true }).check();
@@ -89,7 +91,8 @@ test("a visitor can read the education page, register, submit screening and see 
       await page.getByRole("button", { name: "Lanjut", exact: true }).click();
     }
   }
-  await expect(page.getByRole("button", { name: "Kirim skrining" })).toBeDisabled();
+  await page.getByRole("button", { name: "Kirim skrining" }).click();
+  await expect(page.getByRole("main").getByRole("alert")).toHaveText("Berikan persetujuan untuk mengirim jawaban.");
   await page.getByRole("checkbox", { name: /Saya setuju/ }).check();
   await page.getByRole("button", { name: "Kirim skrining" }).click();
   await expect(page.getByRole("heading", { name: "Skrining berhasil dikirim" })).toBeVisible();
@@ -115,7 +118,10 @@ test("a visitor can read the education page, register, submit screening and see 
   await page.getByLabel("Email", { exact: true }).fill(resident.email);
   await page.getByLabel("Kata sandi", { exact: true }).fill(resident.password);
   await page.getByRole("button", { name: "Masuk", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Halo, Warga" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: resident.name })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Status skrining" })).toBeVisible();
+  await expect(page.getByText("Menunggu hasil", { exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Obat hari ini" })).toHaveCount(0);
 });
 
 test("a resident can activate and renew preventive treatment, manage doses, and read reminders", async ({ page, playwright, baseURL }) => {
@@ -135,7 +141,9 @@ test("a resident can activate and renew preventive treatment, manage doses, and 
     const record = enrolled.cases.find((care) => care.person.nik === resident.nik && care.kind === "contact");
     expect(record).toBeDefined();
     await action(staff, "configure-treatment", { caseId: record!.id, code, startDate: yesterday, endDate: offsetDay(today, 14) });
-    await action(staff, "create-appointment", { caseId: record!.id, date: tomorrow, time: "09:15", notes: "Kontrol TPT QA" });
+    const booked = await action(staff, "create-appointment", { caseId: record!.id, date: tomorrow, time: "08:30", notes: "Lokasi: Ruang TPT\nKontrol TPT QA" });
+    const appointmentId = booked.appointments.find((entry) => entry.caseId === record!.id)!.id;
+    await action(staff, "update-appointment", { appointmentId, status: "scheduled", time: "09:15" });
   } finally {
     await staff.dispose();
   }
@@ -150,6 +158,8 @@ test("a resident can activate and renew preventive treatment, manage doses, and 
   await expect(page.getByRole("status")).toContainText("Pemantauan berhasil diaktifkan.");
   await expect(page.getByText("Kontrol TPT QA", { exact: true })).toBeVisible();
   await expect(page.getByText("Pukul 09.15 WIB", { exact: true })).toBeVisible();
+  await expect(page.getByText("Ruang TPT", { exact: true })).toBeVisible();
+  await expect(page.getByText("Dijadwalkan ulang", { exact: true })).toBeVisible();
 
   await page.goto("/ruang");
   const dose = page.getByRole("button", { name: "Tandai dibaca: Pengingat minum obat", exact: true });
@@ -161,16 +171,19 @@ test("a resident can activate and renew preventive treatment, manage doses, and 
   await expect(dose).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Jadwal kontrol Anda", exact: true })).toBeVisible();
 
+  const logToday = page.getByRole("button", { name: "Catat minum obat" });
+  await logToday.click();
+  await expect(page.getByText("Sudah dicatat hari ini", { exact: true })).toBeVisible();
+  await page.reload();
+  await expect(logToday).toHaveCount(0);
   await page.goto("/ruang?tab=contacts");
   const calendar = page.getByRole("region", { name: "Kalender minum obat" });
   const monthShift = tomorrow.slice(0, 7) !== today.slice(0, 7);
   if (monthShift) await calendar.getByRole("button", { name: "Bulan berikutnya" }).click();
-  await expect(calendar.getByRole("button", { name: calendarLabel(tomorrow), exact: true })).toBeDisabled();
+  await expect(calendar.getByRole("button", { name: calendarLabel(tomorrow) + ", terjadwal", exact: true })).toBeDisabled();
   if (monthShift) await calendar.getByRole("button", { name: "Bulan sebelumnya" }).click();
 
-  await page.getByRole("button", { name: "Tandai sudah minum" }).click();
-  await expect(page.getByText("Catatan minum obat disimpan.")).toBeVisible();
-  await page.reload();
+  await expect(calendar.getByText("Sudah ditandai diminum.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Batalkan tanda" })).toBeVisible();
   await page.getByRole("button", { name: "Batalkan tanda" }).click();
   await expect(page.getByText("Catatan minum obat dibatalkan.")).toBeVisible();
@@ -245,11 +258,22 @@ test("the demo resident can access the workspace and open the active TB medicati
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/masuk");
   await page.getByRole("button", { name: "Warga", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Halo, Dewi", exact: true })).toBeVisible();
-  await page.getByRole("button", { name: /Pantau obat TB/ }).click();
+  await expect(page.getByRole("heading", { name: /^Dewi/ })).toBeVisible();
+  await page.getByRole("navigation", { name: "Layanan warga" }).getByRole("link", { name: "Obat", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Pemantauan obat TB", exact: true })).toBeVisible();
   await expect(page.getByRole("region", { name: "Kalender minum obat" })).toBeVisible();
   await expect(page.getByText("Sedang berjalan", { exact: true })).toBeVisible();
-  const viewport = await page.evaluate(() => ({ viewport: window.innerWidth, content: document.documentElement.scrollWidth }));
-  expect(viewport.content).toBeLessThanOrEqual(viewport.viewport);
+  for (const width of [320, 390, 768, 1280]) {
+    await page.setViewportSize({ width, height: 800 });
+    const calendar = page.getByRole("region", { name: "Kalender minum obat" });
+    const day = await calendar.locator("button.resident-day").first().boundingBox();
+    expect(day?.width).toBeGreaterThanOrEqual(44);
+    expect(day?.height).toBeGreaterThanOrEqual(44);
+    const dimensions = await calendar.locator(".resident-calendar-scroller").evaluate((grid) => ({
+      available: grid.clientWidth, needed: grid.scrollWidth,
+      page: document.documentElement.scrollWidth, viewport: window.innerWidth,
+    }));
+    expect(dimensions.needed).toBeLessThanOrEqual(dimensions.available);
+    expect(dimensions.page).toBeLessThanOrEqual(dimensions.viewport);
+  }
 });

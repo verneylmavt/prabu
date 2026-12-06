@@ -62,97 +62,34 @@
 }
 
 .resident-welcome {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 8px 24px;
-  padding-block: 8px;
-}
-
-.resident-welcome p {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: .875rem;
-}
-
-.resident-panel {
-  background: var(--surface);
   display: grid;
-  gap: 18px;
-  padding: clamp(16px, 4vw, 24px);
+  gap: 6px;
 }
-
-.resident-panel p {
-  font-size: .94rem;
-}
-
-.resident-services {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 0;
-  overflow: clip;
-  border-radius: 20px;
-  background: var(--brand);
-}
-
-.resident-service {
-  align-items: center;
-  background: transparent;
-  border: 0;
-  border-radius: 0;
-  color: var(--surface);
-  cursor: pointer;
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  gap: 10px;
-  padding: clamp(16px, 2.5vw, 28px);
-  text-align: left;
-  width: 100%;
-}
-
-.resident-service + .resident-service {
-  border-inline-start: 1px solid color-mix(in srgb, var(--surface) 25%, transparent);
-}
-.resident-service:hover, .resident-service:active {
-  background: var(--brand-strong);
-}
-.resident-service:focus-visible {
-  outline: 2px solid var(--surface);
-  outline-offset: -5px;
-}
-.resident-service .resident-icon {
-  background: var(--surface);
-  color: var(--brand);
-  border-radius: 50%;
-}
-
-.resident-service-copy {
-  align-self: center;
-  display: grid;
-  gap: 3px;
-}
-
-.resident-service-copy strong {
-  font-size: 1rem;
-  font-weight: 650;
-}
-
-.resident-service-copy small,
-.resident-caption {
-  color: var(--muted);
-  font-size: .81rem;
-  line-height: 1.4;
-}
-
-.resident-service > svg {
-  align-self: center;
-  color: var(--surface);
-}
-.resident-service-copy small {
-  color: var(--surface);
-}
+.resident-welcome p { color: var(--ink); font-size: 1rem; }
+.resident-welcome h1 { margin-top: 3px; font-size: clamp(1.8rem, 4vw, 2.75rem); font-weight: 710; }
+.resident-welcome time, .resident-caption { color: var(--muted); font-size: .84rem; }
+.resident-home-services { display: grid; gap: 14px; }
+.resident-home-services h2, .resident-next-visit h2 { font-size: 1.15rem; font-weight: 730; }
+.resident-home-layout { display: grid; align-items: start; gap: 32px; grid-template-columns: minmax(0,1.2fr) minmax(0,1fr); }
+.resident-home-layout > .resident-stack:empty { display: none; }
+.resident-home-layout > .resident-panel { padding: 0; }
+.resident-panel { background: var(--surface); display: grid; gap: 16px; padding: clamp(16px, 4vw, 24px); }
+.resident-panel p { font-size: .94rem; }
+.resident-today, .resident-screening-update { background: var(--brand-soft); padding: 20px; border-radius: 16px; display: grid; gap: 16px; }
+.resident-today .button { justify-self: start; }
+.resident-today-head { display: flex; align-items: center; gap: 12px; }
+.resident-today-head h2 { font-size: 1.2rem; font-weight: 730; }
+.resident-today-head p { font-size: .86rem; margin-top: 3px; }
+.resident-today-head .resident-icon { background: var(--surface); color: var(--brand-strong); border-radius: 12px; }
+.resident-today p.resident-dose-saved { display: flex; align-items: center; gap: 8px; color: var(--brand-strong); font-size: .9rem; font-weight: 670; }
+.resident-screening-update { background: var(--paper); }
+.resident-screening-update .resident-section-head { align-items: center; }
+.resident-screening-update .resident-button-text { padding-inline: 8px 0; }
+.resident-screening-layout { display: grid; width: min(100%, 640px); gap: 24px; }
+.resident-screening-layout .resident-form { padding-inline: 0; padding-top: 4px; }
+.resident p.resident-invalid { color: var(--danger); font-size: .87rem; }
+.resident-next-visit { display: grid; gap: 12px; }
+.resident-home-layout > .resident-stack { gap: 24px; }
 
 .resident-icon {
   align-items: center;
@@ -290,7 +227,7 @@
   gap: 24px;
 }
 
-.resident-history, .resident-next-visit, .resident-care-layout > .resident-stack > .resident-panel {
+.resident-history, .resident-care-layout > .resident-stack > .resident-panel {
   background: transparent;
   border-radius: 0;
   border-top: 1px solid var(--line);
@@ -464,10 +401,13 @@
   border-color: var(--brand);
 }
 
+.resident-calendar-scroller { overflow-x: auto; }
+
 .resident-calendar {
   display: grid;
-  gap: 4px;
-  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px 0;
+  min-width: 308px;
+  grid-template-columns: repeat(7, minmax(44px, 1fr));
 }
 
 .resident-weekday {
@@ -482,7 +422,7 @@
   align-items: center;
   background: var(--surface);
   border: 1px solid transparent;
-  border-radius: 9px;
+  border-radius: 8px;
   color: var(--ink);
   cursor: pointer;
   display: grid;
@@ -495,6 +435,10 @@
   padding: 2px 0;
   position: relative;
 }
+
+.resident-day-symbol { display: grid; place-items: center; min-height: 12px; }
+.resident-day.scheduled { opacity: 1; color: var(--muted); }
+.resident-day.scheduled .resident-day-symbol { color: var(--brand-strong); }
 
 .resident-day:hover {
   border-color: var(--brand);
@@ -533,16 +477,23 @@
 }
 
 .resident-legend {
-  align-items: start;
+  align-items: center;
   flex-wrap: wrap;
+  gap: 4px 12px;
+  font-size: .77rem;
 }
+.resident-legend span { display: inline-flex; align-items: center; gap: 4px; }
+.resident-legend svg { color: var(--brand-strong); }
+.resident-legend span:last-child svg { color: var(--warn); }
+.resident-day.current { font-weight: 800; text-decoration: underline; text-underline-offset: 2px; }
+.resident-day[data-selected='true'] .resident-day-symbol { color: var(--surface); }
 
 .resident-legend-square {
   border: 1px solid var(--line);
   border-radius: 4px;
   display: inline-block;
   height: 13px;
-  margin-right: 5px;
+  margin-right: 0;
   vertical-align: -2px;
   width: 13px;
 }
@@ -568,27 +519,8 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .resident-services {
-    border-radius: 16px;
-  }
-  .resident-service {
-    padding: 16px 8px;
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    text-align: center;
-    justify-content: flex-start;
-  }
-  .resident-service .resident-icon {
-    align-self: center;
-  }
-  .resident-service-copy strong {
-    font-size: .83rem;
-    line-height: 1.4;
-  }
-  .resident-service-copy small, .resident-service > svg {
-    display: none;
-  }
+  .resident-home-layout { grid-template-columns: minmax(0,1fr); gap: 24px; }
+  .resident-today, .resident-screening-update { padding: 16px; }
   .resident-calendar-action > .button {
     width: 100%;
   }
@@ -598,7 +530,7 @@
   }
 
   .resident-overview {
-    gap: 16px;
+    gap: 24px;
   }
 }
 
@@ -607,9 +539,8 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .resident-calendar {
-    gap: 3px;
-  }
+  .resident-care-layout .resident-calendar-sheet { margin-inline: calc(4px - var(--gutter)); padding-inline: 0; }
+  .resident-care-layout .resident-calendar-sheet > :not(.resident-calendar-scroller) { margin-inline: calc(var(--gutter) - 4px); }
 }
 
 .resident-self-start {
@@ -617,13 +548,31 @@
 }
 
 .resident-appointment {
-  justify-content: start;
+  display: flex;
+  align-items: start;
+  gap: 16px;
+  padding-block: 4px;
 }
-
-.resident-appointment > div {
-  flex: 1 1 auto;
+.resident-date-tile {
+  display: grid;
+  place-content: center;
+  place-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+  width: 62px;
+  min-height: 70px;
+  border-radius: 12px;
+  background: var(--brand-soft);
+  color: var(--brand-strong);
+  line-height: 1.1;
 }
-
+.resident-date-tile strong { font-size: 1.6rem; font-weight: 710; }
+.resident-date-tile span { font-size: .8rem; font-weight: 640; }
+.resident-appointment > div { flex: 1; min-width: 0; display: grid; justify-items: start; gap: 4px; }
+.resident-appointment p { display: flex; align-items: baseline; gap: 6px; font-size: .84rem; overflow-wrap: anywhere; }
+.resident-appointment p svg { align-self: start; margin-top: 3px; color: var(--brand-strong); }
+.resident-appointment p.resident-visit-note { white-space: pre-line; }
+.resident-next-visit .resident-appointment { padding: 16px; background: var(--paper); border-radius: 16px; }
 .resident-appointments > li + li {
   border-block-start: 1px solid var(--line);
   margin-block-start: 12px;

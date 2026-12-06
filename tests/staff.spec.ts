@@ -19,6 +19,36 @@ async function mutate(request: APIRequestContext, data: Record<string, unknown>)
   return result.data as Workspace;
 }
 
+test("staff sees the follow-up queue first and a labeled navigation rail on desktop", async ({ page }) => {
+  await signIn(page, "Petugas");
+  const queue = page.getByRole("region", { name: "Perlu ditindaklanjuti" });
+  const activity = page.getByRole("complementary", { name: "Aktivitas dan jadwal" });
+  const totals = page.getByRole("group", { name: "Ringkasan data" });
+  const nav = page.getByRole("navigation", { name: "Ruang layanan" });
+  for (const width of [320, 390, 768, 1280]) {
+    await page.setViewportSize({ width, height: 800 });
+    await expect(queue.getByRole("heading")).toBeInViewport();
+    const [queueBox, totalsBox, activityBox, navBox] = await Promise.all(
+      [queue, totals, activity, nav].map((element) => element.boundingBox()),
+    );
+    if (!queueBox || !activityBox || !navBox || !totalsBox) throw new Error("Missing staff dashboard section");
+    expect(queueBox.y).toBeLessThan(totalsBox.y);
+    if (width === 1280) {
+      expect(navBox.x + navBox.width).toBeLessThan(queueBox.x);
+      expect(queueBox.width).toBeGreaterThan(activityBox.width);
+      expect(queueBox.x + queueBox.width).toBeLessThan(activityBox.x);
+    } else {
+      expect(activityBox.y).toBeGreaterThan(queueBox.y + queueBox.height);
+      expect(navBox.y + navBox.height).toBeCloseTo(800, 0);
+    }
+  }
+  const patients = nav.getByRole("link", { name: "Pasien" });
+  await patients.focus();
+  await page.keyboard.press("Enter");
+  await expect(patients).toHaveAttribute("aria-current", "page");
+  await expect(page.getByRole("heading", { name: "Pasien TB", exact: true })).toBeVisible();
+});
+
 test("kader sees only the assigned village and cannot change screening results", async ({ page }) => {
   await signIn(page, "Kader");
   await expect(page.getByText("Kesamben Wetan", { exact: true })).toBeVisible();
@@ -114,13 +144,30 @@ test("staff converts a screening, assigns treatment, records a visit, and conver
   await page.getByText("Tambah jadwal kontrol", { exact: true }).click();
   await page.getByLabel("Tanggal kontrol", { exact: true }).fill(resident.today);
   await page.getByLabel("Jam kontrol", { exact: true }).fill("14:35");
+  await page.getByLabel("Lokasi kontrol (opsional)", { exact: true }).fill("Gedung A");
   await page.getByRole("button", { name: "Simpan jadwal", exact: true }).click();
   const appointment = page.getByRole("listitem").filter({ hasText: "14:35 WIB" });
   await expect(appointment).toBeVisible();
   await appointment.getByText("Ubah jadwal atau kehadiran", { exact: true }).click();
-  await appointment.getByRole("combobox", { name: "Status kehadiran", exact: true }).selectOption("attended");
+  await appointment.getByLabel("Jam kontrol", { exact: true }).fill("15:05");
+  await appointment.getByLabel("Catatan kontrol", { exact: true }).fill("Ruang konsultasi dua.");
+  await expect(appointment.getByLabel("Lokasi kontrol (opsional)", { exact: true })).toHaveValue("Gedung A");
+  await appointment.getByLabel("Lokasi kontrol (opsional)", { exact: true }).fill("Gedung B");
   await appointment.getByRole("button", { name: "Simpan perubahan", exact: true }).click();
-  await expect(appointment.getByText("Hadir", { exact: true }).filter({ visible: true })).toBeVisible();
+  const moved = page.getByRole("listitem").filter({ hasText: "15:05 WIB" });
+  await expect(moved.getByText("Dijadwalkan ulang", { exact: true })).toBeVisible();
+  await moved.getByText("Ubah jadwal atau kehadiran", { exact: true }).click();
+  await expect(moved.getByLabel("Lokasi kontrol (opsional)", { exact: true })).toHaveValue("Gedung B");
+  await expect(moved.getByLabel("Catatan kontrol", { exact: true })).toHaveValue("Ruang konsultasi dua.");
+  await moved.getByLabel("Catatan kontrol", { exact: true }).fill("Ruang konsultasi tiga.");
+  await moved.getByRole("button", { name: "Simpan perubahan", exact: true }).click();
+  await expect(moved.getByText("Ruang konsultasi tiga.", { exact: true }).filter({ visible: true })).toBeVisible();
+  await expect(moved.getByText("Gedung B", { exact: true })).toBeVisible();
+  await expect(moved.getByText("Dijadwalkan ulang", { exact: true })).toBeVisible();
+  await moved.getByText("Ubah jadwal atau kehadiran", { exact: true }).click();
+  await moved.getByRole("combobox", { name: "Status kehadiran", exact: true }).selectOption("attended");
+  await moved.getByRole("button", { name: "Simpan perubahan", exact: true }).click();
+  await expect(moved.getByText("Hadir", { exact: true }).filter({ visible: true })).toBeVisible();
 
   await page.getByRole("button", { name: "Tambah kontak erat", exact: true }).click();
   await expect(page.getByLabel("Pasien terkait", { exact: true })).toHaveValue(name);

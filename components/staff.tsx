@@ -10,6 +10,7 @@ import type {
   Screening, ScreeningStatus, TreatmentStatus, Village, Workspace,
 } from "../lib/server/contracts";
 import { DoseCalendar } from "./resident";
+import { formatAppointmentNotes, readAppointmentNotes } from "../lib/appointment-notes";
 import "./staff.css";
 
 type StaffTab = "overview" | "screenings" | "patients" | "contacts";
@@ -63,6 +64,7 @@ const FOLLOWUP_STATUS: StatusLabel = { label: "Perlu verifikasi", tone: "warn" }
 const DEFAULT_FILTER = { query: "", status: "", period: "" };
 const DATE_FORMATTER = new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeZone: "Asia/Jakarta" });
 const DAY_FORMATTER = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jakarta", year: "numeric", month: "2-digit", day: "2-digit" });
+const MONTH_FORMATTER = new Intl.DateTimeFormat("id-ID", { month: "short", timeZone: "UTC" });
 
 function formatDate(value: string | null) {
   if (!value) return "Belum ditentukan";
@@ -217,72 +219,73 @@ function Overview({
       tab: record.kind === "patient" ? "patients" : "contacts",
       id: record.id,
       name: record.person.name,
-      description: record.overdueDates.length + " tanggal perlu diperiksa · " + villageName(record.person.villageId),
+      description: record.overdueDates.length + " tanggal perlu diperiksa, " + villageName(record.person.villageId),
       status: FOLLOWUP_STATUS,
     })),
     ...contactsForAssessment.map((record): Row => ({
       tab: "contacts",
       id: record.id,
       name: record.person.name,
-      description: "Kontak erat · " + villageName(record.person.villageId),
+      description: "Kontak erat, " + villageName(record.person.villageId),
       status: ASSESSMENT_STATUS.positive,
     })),
     ...newScreenings.map((record): Row => ({
       tab: "screenings",
       id: record.id,
       name: record.person.name,
-      description: "Skrining " + formatDate(record.submittedAt) + " · " + villageName(record.person.villageId),
+      description: "Skrining " + formatDate(record.submittedAt) + ", " + villageName(record.person.villageId),
       status: SCREENING_STATUS[record.status],
     })),
   ];
 
   return (
-    <>
-      <div className="staff-stat-grid" aria-label="Ringkasan data">
-        {(["screenings", "patients", "contacts"] as const).map((tab, index) => {
-          const { title, icon: Icon } = LIST_TABS[tab];
-          const content = (
-            <>
-              <span className="staff-icon-tile"><Icon size={18} aria-hidden="true" /></span>
-              <strong>{counts[index]}</strong>
-              <span className="staff-stat-label">{title}</span>
-            </>
-          );
-          return navigate
-            ? <button className="staff-stat" type="button" key={tab} onClick={() => navigate(tab)}>{content}</button>
-            : <div className="staff-stat" key={tab}>{content}</div>;
-        })}
-      </div>
-      <div className="staff-overview-grid">
+    <div className="staff-overview-grid">
+      <div className="staff-overview-main">
         <section className="staff-queue" aria-labelledby="staff-tasks-title">
           <div className="staff-section-heading">
-            <div>
-              <h2 id="staff-tasks-title">Perlu ditindaklanjuti</h2>
-            </div>
+            <h2 id="staff-tasks-title">Perlu ditindaklanjuti</h2>
+            <span className="staff-queue-total">{rows.length} data</span>
           </div>
           {rows.length
             ? <Rows rows={rows} onOpen={onOpen} />
-            : <Empty title="Tidak ada tindak lanjut" message="Skrining dan pemantauan obat yang perlu diperiksa akan muncul di sini." />}
+            : <p className="staff-hint">Tidak ada tindak lanjut.</p>}
         </section>
-        <aside className="staff-desk-side">
-          <ScreeningWeek screenings={screenings} today={today} />
-          <section className="staff-upcoming">
-            <h2>Kontrol terdekat</h2>
-            {nextVisits.length ? <ul>
-              {nextVisits.map(({ visit, record }) => (
-                <li key={visit.id}>
-                  <button type="button" onClick={() => onOpen({ tab: record.kind === "patient" ? "patients" : "contacts", id: record.id })}>
-                    <CalendarDays size={17} aria-hidden="true" />
-                    <span><strong>{record.person.name}</strong><small>{formatDate(visit.date)}</small></span>
-                    <time>{visit.time}</time>
-                  </button>
-                </li>
-              ))}
-            </ul> : <p>Belum ada jadwal kontrol.</p>}
-          </section>
-        </aside>
+        <div className="staff-stat-grid" role="group" aria-label="Ringkasan data">
+          {(["screenings", "patients", "contacts"] as const).map((tab, index) => {
+            const { title, icon: Icon } = LIST_TABS[tab];
+            const content = (
+              <>
+                <span className="staff-icon-tile"><Icon size={18} aria-hidden="true" /></span>
+                <strong>{counts[index]}</strong>
+                <span className="staff-stat-label">{title}</span>
+              </>
+            );
+            return navigate
+              ? <button className="staff-stat" type="button" key={tab} onClick={() => navigate(tab)}>{content}</button>
+              : <div className="staff-stat" key={tab}>{content}</div>;
+          })}
+        </div>
       </div>
-    </>
+      <aside className="staff-desk-side" aria-label="Aktivitas dan jadwal">
+        <ScreeningWeek screenings={screenings} today={today} />
+        <section className="staff-upcoming">
+          <h2>Kontrol terdekat</h2>
+          {nextVisits.length ? <ul>
+            {nextVisits.map(({ visit, record }) => (
+              <li key={visit.id}>
+                <button type="button" onClick={() => onOpen({ tab: record.kind === "patient" ? "patients" : "contacts", id: record.id })}>
+                  <time className="staff-visit-tile" dateTime={visit.date} aria-label={formatDate(visit.date)}>
+                    <b>{Number(visit.date.slice(-2))}</b>{MONTH_FORMATTER.format(new Date(visit.date + "T12:00:00Z"))}
+                  </time>
+                  <span><strong>{record.person.name}</strong><small>{visit.time} WIB{readAppointmentNotes(visit.notes).rescheduled && ", dijadwalkan ulang"}</small></span>
+                  <ChevronRight size={16} aria-hidden="true" />
+                </button>
+              </li>
+            ))}
+          </ul> : <p>Belum ada jadwal kontrol.</p>}
+        </section>
+      </aside>
+    </div>
   );
 }
 
@@ -675,6 +678,7 @@ function Adherence({
 function AppointmentFields({
   appointment, today, allowScheduling = true,
 }: { appointment?: Appointment; today: string; allowScheduling?: boolean }) {
+  const notes = readAppointmentNotes(appointment?.notes ?? "");
   return (
     <>
       <div className="staff-form-grid">
@@ -690,7 +694,8 @@ function AppointmentFields({
           value={!allowScheduling && appointment.status === "scheduled" ? "" : appointment.status}
           options={allowScheduling ? APPOINTMENT_STATUS : VISIT_OUTCOMES} />
       )}
-      <Field label="Catatan kontrol"><textarea name="notes" defaultValue={appointment?.notes} maxLength={1000} /></Field>
+      <Field label="Lokasi kontrol (opsional)"><input name="location" type="text" defaultValue={notes.location} maxLength={160} /></Field>
+      <Field label="Catatan kontrol"><textarea name="notes" defaultValue={notes.text} maxLength={1000} /></Field>
     </>
   );
 }
@@ -704,26 +709,33 @@ function Schedule({
       {!sorted.length && <p className="staff-hint">Belum ada jadwal kontrol.</p>}
       {sorted.length > 0 && (
         <ul className="staff-appointments">
-          {sorted.map((appointment) => (
-            <li key={appointment.id}>
-              <div className="staff-section-heading">
-                <strong className="staff-date-pill"><CalendarDays size={16} aria-hidden="true" />{formatDate(appointment.date)}, {appointment.time} WIB</strong>
-                <Status value={APPOINTMENT_STATUS[appointment.status]} />
-              </div>
-              {appointment.notes && <p className="staff-record-notes">{appointment.notes}</p>}
-              {canManage && (
-                <details key={appointment.date + appointment.time + appointment.status + appointment.notes}>
-                  <summary>Ubah jadwal atau kehadiran</summary>
-                  <StaffForm label="Simpan perubahan" success="Jadwal kontrol diperbarui." onSave={(data) => submit("update-appointment", {
-                    appointmentId: appointment.id, date: formValue(data, "date"), time: formValue(data, "time"),
-                    status: formValue(data, "status"), notes: formValue(data, "notes"),
-                  })}>
-                    <AppointmentFields appointment={appointment} today={today} allowScheduling={!record.convertedCaseId} />
-                  </StaffForm>
-                </details>
-              )}
-            </li>
-          ))}
+          {sorted.map((appointment) => {
+            const notes = readAppointmentNotes(appointment.notes);
+            const status: StatusLabel = notes.rescheduled && appointment.status === "scheduled"
+              ? { label: "Dijadwalkan ulang", tone: "warn" }
+              : APPOINTMENT_STATUS[appointment.status];
+            return (
+              <li key={appointment.id}>
+                <div className="staff-section-heading">
+                  <strong className="staff-date-pill"><CalendarDays size={16} aria-hidden="true" />{formatDate(appointment.date)}, {appointment.time} WIB</strong>
+                  <Status value={status} />
+                </div>
+                {notes.location && <p className="staff-scope-copy"><MapPin size={16} aria-hidden="true" />{notes.location}</p>}
+                {notes.text && <p className="staff-record-notes">{notes.text}</p>}
+                {canManage && (
+                  <details key={appointment.date + appointment.time + appointment.status + appointment.notes}>
+                    <summary>Ubah jadwal atau kehadiran</summary>
+                    <StaffForm label="Simpan perubahan" success="Jadwal kontrol diperbarui." onSave={(data) => submit("update-appointment", {
+                      appointmentId: appointment.id, date: formValue(data, "date"), time: formValue(data, "time"),
+                      status: formValue(data, "status"), notes: formatAppointmentNotes(formValue(data, "location"), formValue(data, "notes")),
+                    })}>
+                      <AppointmentFields appointment={appointment} today={today} allowScheduling={!record.convertedCaseId} />
+                    </StaffForm>
+                  </details>
+                )}
+              </li>
+            );
+          })}
         </ul>
       )}
       {canManage && !record.convertedCaseId && (
@@ -731,7 +743,8 @@ function Schedule({
           <summary className="staff-detail-toggle">Tambah jadwal kontrol</summary>
           <StaffForm label="Simpan jadwal" variant="primary" success="Jadwal kontrol ditambahkan." onSave={async (data, form) => {
             await submit("create-appointment", {
-              caseId: record.id, date: formValue(data, "date"), time: formValue(data, "time"), notes: formValue(data, "notes"),
+              caseId: record.id, date: formValue(data, "date"), time: formValue(data, "time"),
+              notes: formatAppointmentNotes(formValue(data, "location"), formValue(data, "notes")),
             });
             form.reset();
           }}>
@@ -969,7 +982,7 @@ export function StaffWorkspace({
       <header className="staff-page-heading">
         <div>
           <h1>{active === "overview" ? (canManage ? "Dasbor Puskesmas" : "Dasbor kader") : LIST_TABS[active].title}</h1>
-          <p>{active === "overview" ? "Pantau skrining dan tindak lanjut warga." : LIST_TABS[active].description}</p>
+          {active !== "overview" && <p>{LIST_TABS[active].description}</p>}
         </div>
         <VillagePicker canManage={canManage} selected={villageId} villages={workspace.villages} onChange={(id) => {
           setVillageId(id);

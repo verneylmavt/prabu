@@ -10,7 +10,7 @@ export function Wordmark({ workspace = false }: { workspace?: boolean }) {
   );
 }
 
-export function PublicHeader({ current }: { current?: "home" | "education" | "login" }) {
+export function PublicHeader({ current }: { current?: "home" | "education" | "login" | "screening" }) {
   return (
     <header className="public-header">
       <div className="site-width public-header-inner">
@@ -19,9 +19,9 @@ export function PublicHeader({ current }: { current?: "home" | "education" | "lo
           <Link href="/" aria-current={current === "home" ? "page" : undefined}>Beranda</Link>
           <Link href="/kenali-tb" aria-current={current === "education" ? "page" : undefined}>Kenali TB</Link>
         </nav>
-        <Link href="/masuk" className="button button-header" aria-current={current === "login" ? "page" : undefined}>
+        {current !== "screening" && <Link href="/masuk" className="button button-header" aria-current={current === "login" ? "page" : undefined}>
           <LogIn size={17} aria-hidden="true" /> Masuk
-        </Link>
+        </Link>}
       </div>
     </header>
   );

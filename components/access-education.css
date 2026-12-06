@@ -1,111 +1,57 @@
-.access-main,
-.education-main {
-  padding-block: clamp(36px, 6vw, 88px) 72px;
-}
-
-.account-sheet,
-.tb-guide {
-  margin-inline: auto;
-  max-width: 1024px;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 32px;
-}
-
-.account-intro,
-.guide-intro {
-  display: grid;
-  align-content: start;
-  justify-items: start;
-}
-
-.account-back {
+.access-main, .education-main { padding-block: clamp(24px, 4vw, 56px) 64px; }
+.account-sheet, .tb-guide { margin-inline: auto; }
+.account-sheet { max-width: 448px; }
+.tb-guide { max-width: 680px; }
+.account-intro { margin-bottom: 24px; }
+.account-back, .account-switch :is(a,button), .guide-sources a {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
   min-height: 44px;
-  margin-bottom: 12px;
-  color: var(--muted);
+  gap: 8px;
+  color: var(--brand-strong);
   font-size: .875rem;
+  font-weight: 650;
 }
-.account-back:hover { color: var(--brand); }
-
-.account-intro h1,
-.guide-intro h1 {
-  max-width: 10em;
-  font-size: clamp(2.5rem, 5vw, 4.75rem);
-  line-height: 1.04;
-  letter-spacing: -.05em;
-  font-weight: 520;
-  text-wrap: balance;
+.account-back { margin-bottom: 8px; color: var(--muted); }
+.account-back:hover, .account-switch :is(a,button):hover, .guide-sources a:hover { text-decoration: underline; }
+.account-intro h1, .guide-intro h1 {
+  font-size: clamp(1.875rem, 4vw, 2.5rem);
+  letter-spacing: -.048em;
+  font-weight: 730;
+  line-height: 1.12;
 }
-
-.account-intro p,
-.guide-intro p {
-  max-width: 32ch;
-  margin-top: 16px;
-  font-size: 1rem;
-  color: var(--muted);
-}
-
-.account-body,
-.guide-content { min-width: 0; }
-
-.account-form,
-.account-fields,
-.account-retry {
-  display: grid;
-  gap: 20px;
-}
-
+.account-intro p, .guide-intro p { margin-top: 8px; color: var(--muted); }
+.account-form, .account-fields, .account-retry { display: grid; gap: 16px; }
 .account-fields {
   min-width: 0;
-  margin: 0;
+  margin: 0 0 8px;
   border: 0;
   border-bottom: 1px solid var(--line);
   padding: 0 0 24px;
 }
-
-.account-fields legend,
-.account-demos h2,
-.guide-sources h2 {
-  font-size: .9rem;
+.account-fields legend, .account-demos h2, .guide-sources h2 {
+  font-size: 1rem;
   line-height: 1.4;
-  font-weight: 600;
-  color: var(--muted);
+  font-weight: 680;
 }
-
 .account-fields legend { margin-bottom: 16px; padding: 0; }
-
-.account-form .field,
-.account-password {
-  display: grid;
-  gap: 8px;
-  min-width: 0;
-  font-size: .875rem;
-  font-weight: 600;
-  color: var(--ink);
-}
-
-.account-form .field input,
-.account-form .field select,
-.account-password-control input {
+.account-form .access-field { gap: 8px; }
+.account-form .access-field input, .account-form .access-field select {
   width: 100%;
   min-width: 0;
   padding: 10px 14px;
   min-height: 48px;
   border: 1px solid var(--line);
-  border-radius: 10px;
-  background-color: var(--surface);
+  border-radius: 12px;
+  background: var(--surface);
   color: var(--ink);
-  font: inherit;
   font-size: 1rem;
-  font-weight: 450;
+  font-weight: 475;
 }
-.account-form .field input::placeholder,
-.account-password-control input::placeholder { color: var(--muted); }
+.account-form .access-field [aria-invalid=true] { border-color: var(--danger); }
+.access-field-error { color: var(--danger); font-size: .8125rem; font-weight: 575; }
 .account-password-control { position: relative; }
-.account-password-control input { padding-right: 52px; }
+.account-form .account-password-control input { padding-right: 52px; }
 .account-password-control .icon-button {
   position: absolute;
   inset: 2px 4px auto auto;
@@ -113,94 +59,79 @@
   height: 44px;
   background: transparent;
   border: 0;
+  color: var(--muted);
 }
-
 .account-form .account-submit {
   width: 100%;
   min-height: 48px;
-  justify-content: space-between;
-  padding-inline: 20px;
-  border-radius: 24px;
+  margin-top: 8px;
+  border-radius: 12px;
+  justify-content: center;
 }
-.account-retry { margin-bottom: 20px; justify-items: start; }
-.account-switch {
-  margin-top: 20px;
-  font-size: .9rem;
-  color: var(--muted);
-}
-.account-switch a,
-.guide-sources a { color: var(--brand-strong); }
-.account-switch a:hover,
-.guide-sources a:hover { text-decoration: underline; }
-
-.account-demos,
-.guide-sources {
-  margin-top: 32px;
-  padding-top: 20px;
+.account-switch { margin-top: 8px; text-align: center; color: var(--muted); font-size: .875rem; }
+.account-switch a { padding-inline: 3px; }
+.account-demos, .guide-sources {
+  margin-top: 24px;
+  padding-top: 24px;
   border-top: 1px solid var(--line);
 }
-.account-demos-list {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 12px;
-}
+.account-demos-list { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 8px; margin-top: 16px; }
 .account-demos-list .button {
-  min-height: 44px;
-  font-size: .875rem;
-  font-weight: 550;
-  padding-inline: 14px;
-  gap: 8px;
-  color: var(--ink);
-  border-radius: 24px;
+  min-height: 48px;
+  padding: 8px 4px;
+  gap: 6px;
+  border-radius: 12px;
+  font-size: .8125rem;
+  font-weight: 600;
 }
+.account-demos-list svg { color: var(--brand-strong); }
+.account-retry { margin-bottom: 16px; justify-items: start; }
+.guest-screening .resident-form { padding-inline: 0; padding-top: 0; }
 
-.guide-start { margin-top: 24px; }
-.guide-questions {
-  background-color: var(--surface);
-  border-radius: 20px;
-  padding-inline: clamp(16px, 3vw, 32px);
+.guide-intro {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(88px, 30%);
+  align-items: center;
+  gap: 8px;
+  padding: clamp(16px, 3vw, 32px);
+  border-radius: 16px;
+  background: var(--hero-paper);
 }
-.guide-question { scroll-margin-top: 24px; }
-.guide-question + .guide-question { border-top: 1px solid var(--line); }
+.guide-intro-copy { min-width: 0; }
+.guide-intro p { max-width: 38ch; font-size: .9375rem; }
+.guide-anatomy {
+  display: block;
+  width: 100%;
+  height: auto;
+  mix-blend-mode: multiply;
+  mask-image: radial-gradient(ellipse at center, black 53%, transparent 73%);
+}
+.guide-start { margin-top: 16px; }
+.guide-content { margin-top: 24px; }
+.guide-question { scroll-margin-top: 16px; border-bottom: 1px solid var(--line); }
 .guide-question summary {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  min-height: 56px;
   gap: 16px;
-  padding-block: 20px;
-  font-weight: 570;
-  font-size: clamp(1rem, 1.45vw, 1.16rem);
+  padding-block: 16px;
+  font-weight: 650;
+  font-size: 1rem;
   line-height: 1.4;
   list-style: none;
-  cursor: pointer;
 }
 .guide-question summary::-webkit-details-marker { display: none; }
-.guide-question summary:hover { color: var(--brand-strong); }
-.guide-toggle { color: var(--muted); }
-.guide-question[open] .guide-toggle { color: var(--brand); transform: rotate(45deg); }
-.guide-question p { max-width: 56ch; margin-block: -4px 24px; color: var(--muted); line-height: 1.65; }
-.guide-sources { margin-inline: 4px; }
-.guide-sources div { display: flex; gap: 0 24px; flex-wrap: wrap; }
-.guide-sources a { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; font-size: .875rem; }
-
-@media (min-width: 560px) {
-  .account-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.guide-question summary:hover, .guide-toggle { color: var(--brand-strong); }
+.guide-question[open] .guide-toggle { transform: rotate(180deg); }
+.guide-question p { max-width: 62ch; margin-bottom: 16px; color: var(--muted); line-height: 1.65; }
+.guide-sources { margin: 0; border: 0; }
+.guide-sources div { display: flex; gap: 0 16px; flex-wrap: wrap; margin-top: 4px; }
+.guide-sources a { gap: 4px; }
+@media (max-width: 380px) {
+  .guide-intro { grid-template-columns: minmax(0, 1fr) 76px; }
+  .guide-intro p { font-size: .875rem; }
+  .guide-intro .guide-start { padding-inline: 12px; }
 }
 
-@media (min-width: 780px) {
-  .account-sheet,
-  .tb-guide {
-    grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr);
-    gap: clamp(40px, 6vw, 88px);
-    align-items: start;
-  }
-  .account-body {
-    padding: clamp(24px, 3vw, 40px);
-    border-radius: 24px;
-    background: var(--surface);
-  }
-  .account-intro { padding-top: 8px; }
-  .account-back { margin-bottom: 36px; }
-  .tb-guide { padding-block: 16px; }
-}
+.guest-signin button { background: transparent; border: 0; padding: 0 4px; }

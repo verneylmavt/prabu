@@ -1,16 +1,30 @@
 import type { Metadata } from "next";
-import { Suspense } from "react";
 import { Access } from "@/components/access";
 import { PublicHeader } from "@/components/site";
 
-export const metadata: Metadata = { title: "Masuk" };
+type AccessPageProps = { searchParams: Promise<Record<string, string | string[] | undefined>> };
 
-export default function SignInPage() {
+function accessOptions(params: Awaited<AccessPageProps["searchParams"]>) {
+  const single = (value: string | string[] | undefined) => (Array.isArray(value) ? value[0] : value) ?? null;
+  const destination = single(params.tujuan);
+  const mode = single(params.mode);
+  const guest = destination === "screening" && mode !== "login" && mode !== "daftar";
+  const title = guest ? "Skrining mandiri" : mode === "daftar" ? "Daftar akun warga" : "Masuk";
+  const draft = destination === "screening" && !guest ? single(params.draft) : null;
+  return { title, destination, mode, draft, guest };
+}
+
+export async function generateMetadata({ searchParams }: AccessPageProps): Promise<Metadata> {
+  return { title: accessOptions(await searchParams).title };
+}
+
+export default async function AccessPage({ searchParams }: AccessPageProps) {
+  const { destination, mode, draft, guest } = accessOptions(await searchParams);
   return (
     <>
-      <PublicHeader current="login" />
+      <PublicHeader current={guest ? "screening" : mode === "daftar" ? undefined : "login"} />
       <main className="site-width access-main">
-        <Suspense fallback={<p role="status">Memuat halaman masuk…</p>}><Access /></Suspense>
+        <Access key={JSON.stringify([destination, mode, draft])} destination={destination} mode={mode} draft={draft} />
       </main>
     </>
   );

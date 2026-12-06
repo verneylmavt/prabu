@@ -4,14 +4,16 @@ import { useState, type FormEvent, type ReactNode } from "react";
 import {
   ArrowRight,
   Bell,
-  CalendarDays,
   Check,
   ChevronLeft,
   ChevronRight,
+  Circle,
+  Minus,
   ClipboardList,
   KeyRound,
   Pill,
-  UsersRound,
+  Clock3,
+  MapPin,
 } from "lucide-react";
 import type {
   Appointment,
@@ -20,6 +22,8 @@ import type {
   Screening,
   Workspace,
 } from "../lib/server/contracts";
+import { readAppointmentNotes } from "../lib/appointment-notes";
+import { ServiceShortcuts } from "./service-shortcuts";
 import "./resident.css";
 
 export type ResidentSection = "overview" | "screening" | "treatment" | "contacts";
@@ -28,6 +32,8 @@ type SubmitAction = (action: string, fields?: Record<string, unknown>) => Promis
 
 interface ResidentProps {
   active: ResidentSection;
+  screeningDraft?: Record<string, boolean>;
+  onScreeningSent?: () => void;
   workspace: Workspace;
   submitAction: SubmitAction;
   navigate: (active: ResidentSection) => void;
@@ -122,31 +128,65 @@ function ScreeningHistory({ screenings }: { screenings: Screening[] }) {
   );
 }
 
-function ScreeningForm({ workspace, submitAction }: { workspace: Workspace; submitAction: SubmitAction }) {
-  const [step, setStep] = useState(0);
-  const [answers, setAnswers] = useState<Record<string, boolean>>({});
+interface ScreeningFormProps {
+  workspace: Pick<Workspace, "questions">;
+  submitAction?: SubmitAction;
+  guestContinue?: (answers: Record<string, boolean>) => void;
+  draftAnswers?: Record<string, boolean>;
+  onSent?: () => void;
+}
+
+export function ScreeningForm({ workspace, submitAction, guestContinue, draftAnswers, onSent }: ScreeningFormProps) {
+  const { questions } = workspace;
+  const [step, setStep] = useState(() => {
+    if (!draftAnswers) return 0;
+    const incomplete = questions.findIndex(({ id }) => typeof draftAnswers[id] !== "boolean");
+    return incomplete < 0 ? questions.length : incomplete;
+  });
+  const [answers, setAnswers] = useState<Record<string, boolean>>(() => {
+    const restored: Record<string, boolean> = {};
+    for (const { id } of questions) {
+      const answer = draftAnswers?.[id];
+      if (typeof answer === "boolean") restored[id] = answer;
+    }
+    return restored;
+  });
   const [consent, setConsent] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState(false);
   const [sent, setSent] = useState(false);
-  const { questions } = workspace;
+  const [showRequired, setShowRequired] = useState(false);
   const question = questions[step];
   const canSend = consent && questions.every(({ id }) => typeof answers[id] === "boolean");
 
   async function advance(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (question) {
-      if (typeof answers[question.id] === "boolean") setStep(step + 1);
+      if (typeof answers[question.id] !== "boolean") {
+        setShowRequired(true);
+        return;
+      }
+      setShowRequired(false);
+      setStep(step + 1);
       return;
     }
-    if (!canSend || busy) return;
+    if (guestContinue) {
+      guestContinue(answers);
+      return;
+    }
+    if (!canSend) {
+      setShowRequired(true);
+      return;
+    }
+    if (busy || !submitAction) return;
     setBusy(true);
     setError(false);
     setMessage("");
     try {
       await submitAction("submit-screening", { answers, consent: true });
       setSent(true);
+      onSent?.();
     } catch (caught) {
       setError(true);
       setMessage(errorMessage(caught));
@@ -159,6 +199,8 @@ function ScreeningForm({ workspace, submitAction }: { workspace: Workspace; subm
     setStep(0);
     setAnswers({});
     setConsent(false);
+    setShowRequired(false);
+    setMessage("");
     setSent(false);
   }
 
@@ -193,38 +235,54 @@ function ScreeningForm({ workspace, submitAction }: { workspace: Workspace; subm
                 name={question.id}
                 value={String(answer)}
                 checked={answers[question.id] === answer}
-                onChange={() => setAnswers((previous) => ({ ...previous, [question.id]: answer }))}
+                aria-describedby={showRequired ? "screening-required" : undefined}
+                onChange={() => {
+                  setAnswers((previous) => ({ ...previous, [question.id]: answer }));
+                  setShowRequired(false);
+                }}
               />
               <span>{answer ? "Ya" : "Tidak"}</span>
             </label>
           ))}
+          {showRequired && <p className="resident-invalid" id="screening-required" role="alert">Pilih Ya atau Tidak untuk melanjutkan.</p>}
         </fieldset>
+      ) : guestContinue ? (
+        <div className="resident-stack">
+          <h2>Kirim jawaban Anda</h2>
+          <p>Masuk atau daftar agar petugas dapat meninjau skrining dan menghubungi Anda. Jawaban akan diteruskan setelah Anda masuk.</p>
+        </div>
       ) : (
         <div className="resident-stack">
           <h2>Kirim jawaban Anda</h2>
           <p>Petugas menggunakan jawaban ini untuk menindaklanjuti skrining. Diagnosis TB ditetapkan melalui pemeriksaan oleh tenaga kesehatan.</p>
           <label className="resident-consent">
-            <input type="checkbox" checked={consent} onChange={(event) => setConsent(event.target.checked)} />
+            <input type="checkbox" checked={consent} aria-invalid={showRequired || undefined}
+              aria-describedby={showRequired ? "screening-required" : undefined}
+              onChange={(event) => { setConsent(event.target.checked); setShowRequired(false); }} />
             <span>Saya setuju jawaban dan data kontak saya dapat dilihat oleh petugas Puskesmas dan kader desa saya untuk menindaklanjuti skrining.</span>
           </label>
+          {showRequired && <p className="resident-invalid" id="screening-required" role="alert">Berikan persetujuan untuk mengirim jawaban.</p>}
         </div>
       )}
       <Feedback message={message} error={error} />
       <div className="resident-actions">
         {step > 0 ? (
-          <button type="button" className="button button-secondary" disabled={busy} onClick={() => setStep(step - 1)}>
+          <button type="button" className="button button-secondary" disabled={busy} onClick={() => { setShowRequired(false); setMessage(""); setStep(step - 1); }}>
             Kembali
           </button>
         ) : <span />}
         <button
           type="submit"
           className="button button-primary"
-          disabled={busy || (question ? typeof answers[question.id] !== "boolean" : !canSend)}
+          disabled={busy}
         >
-          {busy ? "Mengirim…" : question ? "Lanjut" : "Kirim skrining"}
+          {busy ? "Mengirim…" : question ? "Lanjut" : guestContinue ? "Masuk untuk mengirim" : "Kirim skrining"}
           <ArrowRight size={17} aria-hidden="true" />
         </button>
       </div>
+      {guestContinue && question && (
+        <p className="account-switch guest-signin">Sudah punya akun? <button type="button" onClick={() => guestContinue(answers)}>Masuk</button></p>
+      )}
     </form>
   );
 }
@@ -283,59 +341,98 @@ function ReminderList({ reminders, submitAction }: { reminders: Reminder[]; subm
   );
 }
 
-const services = [
-  { id: "screening", title: "Skrining mandiri", detail: "Gejala dan hasil tinjauan", Icon: ClipboardList },
-  { id: "treatment", title: "Pantau obat TB", detail: "Kalender minum obat", Icon: Pill },
-  { id: "contacts", title: "Kontak erat", detail: "Terapi pencegahan", Icon: UsersRound },
-] as const;
+function activeOnDate(care: CareCase, date: string) {
+  return care.activated && !care.convertedCaseId && !needsClinicFollowup(care) &&
+    (care.status === "active" || care.status === "restart") &&
+    Boolean(care.startDate && care.endDate && date >= care.startDate && date <= care.endDate) &&
+    (!care.completedDate || date <= care.completedDate);
+}
+
+function TodayDose({ care, today, submitAction }: { care: CareCase; today: string; submitAction: SubmitAction }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const taken = care.doses.some((dose) => dose.date === today && dose.taken);
+  async function logDose() {
+    if (busy || taken) return;
+    setBusy(true);
+    setError("");
+    try {
+      await submitAction("log-dose", { caseId: care.id, date: today, taken: true });
+    } catch (cause) {
+      setError(errorMessage(cause));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section className="resident-today" aria-label="Obat hari ini">
+      <div className="resident-today-head">
+        <span className="resident-icon"><Pill size={22} aria-hidden="true" /></span>
+        <div><h2>Obat hari ini</h2><p>{care.kind === "contact" ? "Terapi pencegahan TB" : "Pengobatan TB"}</p></div>
+      </div>
+      {taken ? <p className="resident-dose-saved" role="status"><Check size={18} aria-hidden="true" />Sudah dicatat hari ini</p>
+        : <button className="button button-primary" type="button" disabled={busy} onClick={() => void logDose()}>
+            {busy ? "Menyimpan…" : "Catat minum obat"}<Check size={17} aria-hidden="true" />
+          </button>}
+      <Feedback message={error} error />
+    </section>
+  );
+}
 
 function Overview({ workspace, navigate, submitAction }: Pick<ResidentProps, "workspace" | "navigate" | "submitAction">) {
-  const name = workspace.user?.name.trim().split(/\s+/)[0];
+  const name = workspace.user?.name.trim();
   const currentCases = new Set(workspace.cases.filter((care) => !care.convertedCaseId).map(({ id }) => id));
   const appointment = workspace.appointments
     .filter((entry) => currentCases.has(entry.caseId) && entry.status === "scheduled" && entry.date >= workspace.today)
     .sort((a, b) => a.date.localeCompare(b.date) || a.time.localeCompare(b.time))[0];
+  const courses = workspace.cases.filter((care) => activeOnDate(care, workspace.today));
+  const latest = [...workspace.screenings].sort((a, b) => b.submittedAt.localeCompare(a.submittedAt))[0];
+  const awaiting = latest && (latest.status === "unexamined" || latest.status === "pending");
 
   return (
     <div className="resident-overview">
-      <section className="resident-welcome">
-        <h1>{name ? "Halo, " + name : "Beranda warga"}</h1>
-        <p><CalendarDays size={16} aria-hidden="true" /><time dateTime={workspace.today}>{formatDate(workspace.today, true)}</time></p>
-      </section>
-      <div className="resident-services" aria-label="Layanan warga">
-        {services.map(({ id, title, detail, Icon }) => (
-          <button className="resident-service" key={id} type="button" onClick={() => navigate(id)}>
-            <span className="resident-icon"><Icon size={22} strokeWidth={1.6} aria-hidden="true" /></span>
-            <span className="resident-service-copy"><strong>{title}</strong><small>{detail}</small></span>
-            <ChevronRight size={16} aria-hidden="true" />
-          </button>
-        ))}
-      </div>
-      <div className="resident-grid">
+      <header className="resident-welcome">
+        <div><p>Halo,</p><h1>{name || "Warga"}</h1></div>
+        <time dateTime={workspace.today}>{formatDate(workspace.today, true)}</time>
+      </header>
+      <div className="resident-home-services"><h2>Layanan warga</h2><ServiceShortcuts workspace /></div>
+      <div className="resident-home-layout">
+        <div className="resident-stack">
+          {courses.map((care) => <TodayDose key={care.id} care={care} today={workspace.today} submitAction={submitAction} />)}
+          {awaiting && <section className="resident-screening-update">
+            <div className="resident-today-head"><span className="resident-icon"><ClipboardList size={22} aria-hidden="true" /></span>
+              <div><h2>Status skrining</h2><p>Dikirim {formatSubmitted(latest.submittedAt)}</p></div>
+            </div>
+            <div className="resident-section-head"><Status>{screeningLabels[latest.status]}</Status>
+              <button type="button" className="resident-button-text" onClick={() => navigate("screening")}>Lihat riwayat <ChevronRight size={16} aria-hidden="true" /></button>
+            </div>
+          </section>}
+          {appointment && <section className="resident-next-visit"><h2>Kontrol berikutnya</h2><AppointmentRow appointment={appointment} /></section>}
+        </div>
         <ReminderList reminders={workspace.reminders} submitAction={submitAction} />
-        <section className="resident-panel resident-next-visit">
-          <h2>Kontrol berikutnya</h2>
-          {appointment ? <AppointmentRow appointment={appointment} /> : <p>Belum ada kontrol yang dijadwalkan.</p>}
-        </section>
       </div>
     </div>
   );
 }
 
 function AppointmentRow({ appointment }: { appointment: Appointment }) {
+  const { rescheduled, text: note, location } = readAppointmentNotes(appointment.notes);
+  const date = calendarDate(appointment.date);
+  const month = date.toLocaleDateString("id-ID", { month: "short", timeZone: "UTC" });
   return (
-    <div className="resident-row resident-appointment">
-      <span className="resident-icon"><CalendarDays size={19} aria-hidden="true" /></span>
+    <div className="resident-appointment">
+      <time className="resident-date-tile" dateTime={appointment.date} aria-label={formatDate(appointment.date)}>
+        <strong>{date.getUTCDate()}</strong><span>{month}</span>
+      </time>
       <div>
-        <h3>{formatDate(appointment.date, true)}</h3>
-        {appointment.time && <p>Pukul {appointment.time.slice(0, 5).replace(":", ".")} WIB</p>}
-        {appointment.notes && <p>{appointment.notes}</p>}
+        <h3>Kontrol hari {date.toLocaleDateString("id-ID", { weekday: "long", timeZone: "UTC" })}</h3>
+        {appointment.time && <p><Clock3 size={15} aria-hidden="true" />Pukul {appointment.time.slice(0, 5).replace(":", ".")} WIB</p>}
+        <p><MapPin size={15} aria-hidden="true" />{location || "Konfirmasi lokasi dengan Puskesmas."}</p>
+        {note && <p className="resident-visit-note">{note}</p>}
+        {rescheduled && appointment.status === "scheduled" && <Status>Dijadwalkan ulang</Status>}
+        {appointment.status !== "scheduled" && <Status tone={appointment.status === "attended" ? "good" : "attn"}>{appointmentLabels[appointment.status]}</Status>}
       </div>
-      {appointment.status !== "scheduled" && (
-        <Status tone={appointment.status === "attended" ? "good" : "attn"}>
-          {appointmentLabels[appointment.status]}
-        </Status>
-      )}
     </div>
   );
 }
@@ -466,7 +563,7 @@ export function DoseCalendar({ care, today, submitAction }: { care: CareCase; to
           <ChevronRight size={19} aria-hidden="true" />
         </button>
       </div>
-      <div className="resident-calendar">
+      <div className="resident-calendar-scroller"><div className="resident-calendar">
         {weekdays.map((weekday) => <span className="resident-weekday" key={weekday} aria-hidden="true">{weekday}</span>)}
         {Array.from({ length: leading }, (_, index) => <span key={"gap-" + index} aria-hidden="true" />)}
         {Array.from({ length: days }, (_, index) => {
@@ -475,8 +572,9 @@ export function DoseCalendar({ care, today, submitAction }: { care: CareCase; to
           const isTaken = recorded.has(date);
           const isOverdue = overdue.has(date);
           const isSelected = selected === date;
-          const marker = isTaken ? ", sudah diminum" : isOverdue ? ", belum tercatat" : "";
-          const classes = ["resident-day", isToday ? "current" : "", isTaken ? "taken" : isOverdue ? "pending" : ""].filter(Boolean);
+          const scheduled = !isTaken && !isOverdue && date >= today && activeOnDate(care, date);
+          const marker = isTaken ? ", sudah diminum" : isOverdue ? ", belum tercatat" : scheduled ? ", terjadwal" : "";
+          const classes = ["resident-day", isToday ? "current" : "", isTaken ? "taken" : isOverdue ? "pending" : scheduled ? "scheduled" : ""].filter(Boolean);
           return (
             <button
               type="button"
@@ -489,15 +587,19 @@ export function DoseCalendar({ care, today, submitAction }: { care: CareCase; to
               onClick={() => selectDate(date)}
             >
               <span>{index + 1}</span>
-              {isTaken && <Check size={13} aria-hidden="true" />}
+              <span className="resident-day-symbol" aria-hidden="true">
+                {isTaken ? <Check size={12} /> : isOverdue ? <Minus size={12} /> : scheduled ? <Circle size={6} /> : null}
+              </span>
             </button>
           );
         })}
       </div>
+      </div>
       <div className="resident-legend resident-caption">
         <span><i className="resident-legend-square current" />Hari ini</span>
-        <span><i className="resident-legend-square taken" />Sudah diminum</span>
-        <span><i className="resident-legend-square pending" />Belum tercatat</span>
+        <span><Circle size={8} aria-hidden="true" />Terjadwal</span>
+        <span><Check size={14} aria-hidden="true" />Sudah diminum</span>
+        <span><Minus size={14} aria-hidden="true" />Belum tercatat</span>
       </div>
       <div className="resident-calendar-action">
         {monthMatches && canReadSelected ? (
@@ -657,7 +759,7 @@ function Treatment({
   );
 }
 
-export function ResidentWorkspace({ active, workspace, submitAction, navigate }: ResidentProps) {
+export function ResidentWorkspace({ active, workspace, submitAction, navigate, screeningDraft, onScreeningSent }: ResidentProps) {
   return (
     <div className="resident">
       {active === "overview" && <Overview workspace={workspace} navigate={navigate} submitAction={submitAction} />}
@@ -667,8 +769,8 @@ export function ResidentWorkspace({ active, workspace, submitAction, navigate }:
             <h1>Skrining mandiri</h1>
             <p>Jawab pertanyaan gejala agar petugas Puskesmas dapat meninjau kondisi Anda.</p>
           </div>
-          <div className="resident-grid">
-            <ScreeningForm workspace={workspace} submitAction={submitAction} />
+          <div className="resident-screening-layout">
+            <ScreeningForm workspace={workspace} submitAction={submitAction} draftAnswers={screeningDraft} onSent={onScreeningSent} />
             <ScreeningHistory screenings={workspace.screenings} />
           </div>
         </>

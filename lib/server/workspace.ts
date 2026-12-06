@@ -1,4 +1,5 @@
 import type { DatabaseSync } from "node:sqlite";
+import { readAppointmentNotes } from "../appointment-notes";
 import { localDay, offsetDays, questions, villages } from "./calendar";
 import type { Appointment, CareCase, Followup, Person, Reminder, Screening, User, Workspace } from "./contracts";
 import { demoEnabled } from "./database";
@@ -136,11 +137,13 @@ function listReminders(db: DatabaseSync, user: User, cases: CareCase[], appointm
   const appointmentCaseIds = new Set(cases.filter((record) => !record.convertedCaseId).map((record) => record.id));
   for (const appointment of appointments) {
     if (appointment.status === "scheduled" && appointment.date >= today && appointment.date <= offsetDays(today, 7) && appointmentCaseIds.has(appointment.caseId)) {
+      const { location, rescheduled, text } = readAppointmentNotes(appointment.notes);
+      const schedule = `Kontrol pukul ${appointment.time} WIB${location ? " di " + location : ""}.`;
       reminders.push({
         id: `appointment-${appointment.id}-${appointment.date}-${appointment.time}`,
         kind: "appointment", caseId: appointment.caseId, date: appointment.date,
         title: "Jadwal kontrol Anda",
-        message: `Kontrol pukul ${appointment.time} WIB.${appointment.notes ? ` ${appointment.notes}` : ""}`,
+        message: [rescheduled ? "Jadwal kontrol telah diubah." : "", schedule, text].filter(Boolean).join(" "),
       });
     }
   }
