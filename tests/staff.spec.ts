@@ -112,6 +112,29 @@ test("staff can see all seven medication calendar columns at 320px", async ({ pa
   await expect(calendar.getByText("Min", { exact: true })).toBeInViewport({ ratio: 1 });
 });
 
+test("the mobile staff navigation leaves the focused screening action visible", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await signIn(page, "Petugas");
+  await page.getByRole("link", { name: "Skrining", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Skrining mandiri", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: /^Tri Mulyani/ }).click();
+
+  const save = page.getByRole("button", { name: "Simpan hasil", exact: true });
+  const nav = page.getByRole("navigation", { name: "Ruang layanan" });
+  const remainingSpace = async () => {
+    const [saveBox, navBox] = await Promise.all([save.boundingBox(), nav.boundingBox()]);
+    if (!saveBox || !navBox) throw new Error("Missing screening save button or staff navigation");
+    return navBox.y - saveBox.y - saveBox.height;
+  };
+
+  await page.getByLabel("Catatan pemeriksaan", { exact: true }).focus();
+  await page.evaluate((offset) => window.scrollBy(0, offset), -42 - await remainingSpace());
+  await expect.poll(remainingSpace).toBeLessThan(0);
+  await page.keyboard.press("Tab");
+  await expect(save).toBeFocused();
+  await expect.poll(remainingSpace).toBeGreaterThanOrEqual(0);
+});
+
 test("staff converts a screening, assigns treatment, records a visit, and converts a linked contact", async ({ page, request }) => {
   test.setTimeout(75_000);
   const unique = String(Date.now());

@@ -319,6 +319,7 @@ function ReminderList({ reminders, submitAction }: { reminders: Reminder[]; subm
               </span>
               <div>
                 <h3>{reminder.title}</h3>
+                {reminder.kind === "appointment" && <time dateTime={reminder.date}>{formatDate(reminder.date, true)}</time>}
                 <p>{reminder.message}</p>
               </div>
               {!reminder.read && (
@@ -327,7 +328,7 @@ function ReminderList({ reminders, submitAction }: { reminders: Reminder[]; subm
                   className="resident-button-text"
                   disabled={Boolean(working)}
                   onClick={() => void markRead(reminder.id)}
-                  aria-label={"Tandai dibaca: " + reminder.title}
+                  aria-label={"Tandai dibaca: " + reminder.title + (reminder.kind === "appointment" ? ", " + formatDate(reminder.date, true) : "")}
                 >
                   {working === reminder.id ? "Menyimpan…" : "Tandai dibaca"}
                 </button>

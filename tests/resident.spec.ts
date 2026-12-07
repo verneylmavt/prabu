@@ -170,6 +170,7 @@ test("a resident can activate and renew preventive treatment, manage doses, and 
   await expect(page.getByRole("heading", { name: "Pengingat minum obat", exact: true })).toBeVisible();
   await expect(dose).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Jadwal kontrol Anda", exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Pengingat", exact: true }).locator("time")).toHaveAttribute("datetime", tomorrow);
 
   const logToday = page.getByRole("button", { name: "Catat minum obat" });
   await logToday.click();
@@ -275,5 +276,34 @@ test("the demo resident can access the workspace and open the active TB medicati
     }));
     expect(dimensions.needed).toBeLessThanOrEqual(dimensions.available);
     expect(dimensions.page).toBeLessThanOrEqual(dimensions.viewport);
+  }
+});
+
+test("reminders and screening keep content inside their card edges", async ({ page }) => {
+  await page.goto("/masuk");
+  await page.getByRole("button", { name: "Warga", exact: true }).click();
+  await expect(page.getByRole("heading", { name: /^Dewi/ })).toBeVisible();
+
+  for (const tab of ["overview", "screening"]) {
+    await page.goto("/ruang?tab=" + tab);
+    const card = tab === "overview"
+      ? page.getByRole("region", { name: "Pengingat", exact: true })
+      : page.locator(".resident-screening-layout form");
+    await expect(card).toBeVisible();
+    for (const width of [320, 390, 768, 1280, 1440]) {
+      await page.setViewportSize({ width, height: 844 });
+      const gaps = await card.evaluate(element => {
+        const frame = element.getBoundingClientRect();
+        const blocks = Array.from(element.children, child => child.getBoundingClientRect())
+          .filter(box => box.width && box.height);
+        return [
+          Math.min(...blocks.map(box => box.left - frame.left)),
+          Math.min(...blocks.map(box => frame.right - box.right)),
+          blocks[0].top - frame.top,
+          frame.bottom - blocks[blocks.length - 1].bottom,
+        ];
+      });
+      expect(Math.min(...gaps), `${tab} at ${width}px`).toBeGreaterThanOrEqual(width >= 768 ? 24 : 16);
+    }
   }
 });

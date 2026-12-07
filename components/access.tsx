@@ -164,7 +164,7 @@ export function Access({ destination, mode, draft }: { destination: string | nul
               const draftId = setScreeningDraft(answers);
               router.push(`${signInUrl}&draft=${encodeURIComponent(draftId)}`);
             }} />
-          : <p role="status">Memuat pertanyaanâ€¦</p>)}
+          : <p role="status">Memuat pertanyaan…</p>)}
       </section>
     );
   }
@@ -209,7 +209,7 @@ export function Access({ destination, mode, draft }: { destination: string | nul
           />
           {error && <p className="form-message error" role="alert">{error}</p>}
           <button type="submit" className="button button-primary account-submit" disabled={pending !== null || (registering && !workspace)}>
-            {pending === "login" || pending === "register" ? "Memprosesâ€¦" : registering ? "Daftar akun" : "Masuk"}
+            {pending === "login" || pending === "register" ? "Memproses…" : registering ? "Daftar akun" : "Masuk"}
             <ArrowRight size={18} aria-hidden="true" />
           </button>
         </form>
@@ -225,7 +225,7 @@ export function Access({ destination, mode, draft }: { destination: string | nul
             <div className="account-demos-list">
               {demoRoles.map(({ role, label, icon: Icon }) => (
                 <button type="button" key={role} className="button button-secondary" disabled={pending !== null} onClick={() => enterDemo(role)}>
-                  <Icon size={17} aria-hidden="true" /> {pending === role ? "Memuatâ€¦" : label}
+                  <Icon size={17} aria-hidden="true" /> {pending === role ? "Memuat…" : label}
                 </button>
               ))}
             </div>

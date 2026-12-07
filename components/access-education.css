@@ -86,7 +86,15 @@
 }
 .account-demos-list svg { color: var(--brand-strong); }
 .account-retry { margin-bottom: 16px; justify-items: start; }
-.guest-screening .resident-form { padding-inline: 0; padding-top: 0; }
+/* The guest questionnaire sits directly on the white page, aligned with its heading. */
+.guest-screening .resident-form {
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+}
+.guest-screening .resident-actions { gap: 8px; }
+.guest-screening .guest-signin { margin-top: 0; }
+.guest-screening .resident-invalid { color: var(--danger); font-size: .875rem; }
 
 .guide-intro {
   display: grid;
@@ -122,6 +130,7 @@
 .guide-sources div { display: flex; gap: 0 16px; flex-wrap: wrap; margin-top: 4px; }
 .guide-sources a { gap: 4px; }
 @media (max-width: 380px) {
+  .guest-screening .resident-actions .button { padding-inline: 8px; }
   .guide-intro { grid-template-columns: minmax(0, 1fr) 76px; }
   .guide-intro p { font-size: .875rem; }
   .guide-intro .guide-start { padding-inline: 12px; }

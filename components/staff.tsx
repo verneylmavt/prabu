@@ -429,7 +429,7 @@ function PersonFacts({ person, village }: { person: Person; village: string }) {
   ];
   return (
     <Panel title="Biodata">
-      <dl className="staff-facts">
+      <dl className="staff-facts staff-person-facts">
         {facts.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value || "—"}</dd></div>)}
       </dl>
     </Panel>
@@ -494,7 +494,7 @@ function ScreeningDetails({
     <>
       <RecordHeading person={record.person} description={"Skrining dikirim " + formatDate(record.submittedAt)}
         statuses={[SCREENING_STATUS[record.status]]} onBack={onBack} />
-      <div className="staff-detail-grid">
+      <div className="staff-detail-grid staff-screening-detail-grid">
         <PersonFacts person={record.person} village={villageName} />
         <Panel title="Jawaban skrining">
           <ul className="staff-answers">

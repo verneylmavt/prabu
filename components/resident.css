@@ -56,6 +56,10 @@
 }
 
 .resident-panel {
+  display: grid;
+  gap: 16px;
+  padding: clamp(16px, 4vw, 24px);
+  background: var(--surface);
   border: 0;
   border-radius: 22px;
   min-width: 0;
@@ -72,8 +76,6 @@
 .resident-home-services h2, .resident-next-visit h2 { font-size: 1.15rem; font-weight: 730; }
 .resident-home-layout { display: grid; align-items: start; gap: 32px; grid-template-columns: minmax(0,1.2fr) minmax(0,1fr); }
 .resident-home-layout > .resident-stack:empty { display: none; }
-.resident-home-layout > .resident-panel { padding: 0; }
-.resident-panel { background: var(--surface); display: grid; gap: 16px; padding: clamp(16px, 4vw, 24px); }
 .resident-panel p { font-size: .94rem; }
 .resident-today, .resident-screening-update { background: var(--brand-soft); padding: 20px; border-radius: 16px; display: grid; gap: 16px; }
 .resident-today .button { justify-self: start; }
@@ -86,7 +88,6 @@
 .resident-screening-update .resident-section-head { align-items: center; }
 .resident-screening-update .resident-button-text { padding-inline: 8px 0; }
 .resident-screening-layout { display: grid; width: min(100%, 640px); gap: 24px; }
-.resident-screening-layout .resident-form { padding-inline: 0; padding-top: 4px; }
 .resident p.resident-invalid { color: var(--danger); font-size: .87rem; }
 .resident-next-visit { display: grid; gap: 12px; }
 .resident-home-layout > .resident-stack { gap: 24px; }
@@ -615,7 +616,9 @@
   max-width: 420px;
 }
 
-@media (max-width: 440px) {
+.resident-notice-list { container-type: inline-size; container-name: reminders; }
+
+@container reminders (max-width: 24rem) {
   .resident-notice-list .resident-row {
     display: grid;
     grid-template-columns: auto minmax(0, 1fr);
