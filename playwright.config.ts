@@ -20,6 +20,8 @@ export default defineConfig({
       TB_DEMO_MODE: "1",
       TB_DB_PATH: `.data/e2e-${process.pid}.sqlite`,
       TB_NEXT_DIR: ".next-e2e",
+      TURSO_DATABASE_URL: "",
+      TURSO_AUTH_TOKEN: "",
     },
     url: baseURL,
     timeout: 120_000,

@@ -1,4 +1,4 @@
-import type { DatabaseSync } from "node:sqlite";
+import type { Database } from "./database-driver";
 import { readAppointmentNotes } from "../appointment-notes";
 import { localDay, offsetDays, questions, villages } from "./calendar";
 import type { Appointment, CareCase, Followup, Person, Reminder, Screening, User, Workspace } from "./contracts";
@@ -13,9 +13,9 @@ function toPerson(row: Person): Person {
   return { name, nik, gender, phone, address, villageId, email };
 }
 
-export function sessionUser(db: DatabaseSync, token?: string): User | null {
+export async function sessionUser(db: Database, token?: string): Promise<User | null> {
   if (!token) return null;
-  return (db.prepare(`
+  return (await db.prepare(`
     SELECT u.id,u.role,u.weight,u.height,${personFields("u")}
     FROM sessions s JOIN users u ON u.id = s.user_id
     WHERE s.token_hash = ? AND s.expires_at > ?
@@ -38,9 +38,9 @@ type CaseRow = Omit<CareCase, "person" | "hasCode" | "activated" | "doses" | "ov
   activatedOn: string | null;
 };
 
-function listScreenings(db: DatabaseSync, user: User) {
+async function listScreenings(db: Database, user: User) {
   const [scope, ...values] = recordScope(user, "s.user_id", "u.village_id");
-  const rows = db.prepare(`
+  const rows = await db.prepare(`
     SELECT s.id,s.status,s.answers,s.submitted_at AS submittedAt,s.notes,s.converted_case_id AS convertedCaseId,${personFields("u")}
     FROM screenings s JOIN users u ON u.id = s.user_id
     WHERE s.archived_at IS NULL ${scope} ORDER BY s.submitted_at DESC, s.id DESC
@@ -54,9 +54,9 @@ function listScreenings(db: DatabaseSync, user: User) {
   }));
 }
 
-function listCases(db: DatabaseSync, user: User, today: string) {
+async function listCases(db: Database, user: User, today: string) {
   const [scope, ...values] = recordScope(user, "c.user_id", "c.village_id");
-  const rows = db.prepare(`
+  const rows = await db.prepare(`
     SELECT c.id,c.kind,c.status,c.assessment,c.notes,c.source_case_id AS sourceCaseId,c.converted_case_id AS convertedCaseId,c.code,
       c.start_date AS startDate,c.end_date AS endDate,c.treatment_notes AS treatmentNotes,c.activated_on AS activatedOn,
       c.created_at AS createdAt,c.completed_on AS completedDate,${personFields("c")}
@@ -64,11 +64,11 @@ function listCases(db: DatabaseSync, user: User, today: string) {
   `).all(...values) as unknown as CaseRow[];
   const accessibleIds = new Set(rows.map(({ id }) => id));
 
-  const doses = db.prepare(`
+  const doses = await db.prepare(`
     SELECT d.case_id AS caseId,d.date FROM doses d JOIN care_cases c ON c.id = d.case_id
     WHERE c.archived_at IS NULL ${scope} ORDER BY d.date
   `).all(...values) as unknown as { caseId: number; date: string }[];
-  const followups = user.role === "resident" ? [] : db.prepare(`
+  const followups = user.role === "resident" ? [] : await db.prepare(`
     SELECT f.case_id AS caseId,f.date,f.notes,f.recorded_at AS recordedAt FROM followups f JOIN care_cases c ON c.id = f.case_id
     WHERE c.archived_at IS NULL ${scope} ORDER BY f.recorded_at DESC, f.id DESC
   `).all(...values) as unknown as (Followup & { caseId: number })[];
@@ -100,19 +100,19 @@ function listCases(db: DatabaseSync, user: User, today: string) {
   });
 }
 
-function listAppointments(db: DatabaseSync, user: User): Appointment[] {
+async function listAppointments(db: Database, user: User): Promise<Appointment[]> {
   const [scope, ...values] = recordScope(user, "c.user_id", "c.village_id");
-  return db.prepare(`
+  return await db.prepare(`
     SELECT a.id,a.case_id AS caseId,a.date,a.time,a.notes,a.status
     FROM appointments a JOIN care_cases c ON c.id = a.case_id
     WHERE c.archived_at IS NULL ${scope} ORDER BY a.date,a.time,a.id
   `).all(...values) as unknown as Appointment[];
 }
 
-function listReminders(db: DatabaseSync, user: User, cases: CareCase[], appointments: Appointment[], today: string): Reminder[] {
+async function listReminders(db: Database, user: User, cases: CareCase[], appointments: Appointment[], today: string): Promise<Reminder[]> {
   if (user.role !== "resident") return [];
 
-  const read = new Set(db.prepare("SELECT reminder_id FROM read_reminders WHERE user_id = ?").all(user.id).map((row) => row.reminder_id));
+  const read = new Set((await db.prepare("SELECT reminder_id FROM read_reminders WHERE user_id = ?").all(user.id)).map((row) => row.reminder_id));
   const reminders: Omit<Reminder, "read">[] = [];
   const runnableCases = cases.filter((record) => !record.convertedCaseId && record.status !== "completed"
     && (record.kind !== "contact" || record.assessment !== "positive"));
@@ -150,13 +150,13 @@ function listReminders(db: DatabaseSync, user: User, cases: CareCase[], appointm
   return reminders.map((reminder) => ({ ...reminder, read: read.has(reminder.id) }));
 }
 
-export function workspace(db: DatabaseSync, user: User | null): Workspace {
+export async function workspace(db: Database, user: User | null): Promise<Workspace> {
   const today = localDay();
-  const cases = user ? listCases(db, user, today) : [];
-  const appointments = user ? listAppointments(db, user) : [];
+  const cases = user ? await listCases(db, user, today) : [];
+  const appointments = user ? await listAppointments(db, user) : [];
   return {
     user, today, cases, appointments, villages, questions, demoEnabled,
-    screenings: user ? listScreenings(db, user) : [],
-    reminders: user ? listReminders(db, user, cases, appointments, today) : [],
+    screenings: user ? await listScreenings(db, user) : [],
+    reminders: user ? await listReminders(db, user, cases, appointments, today) : [],
   };
 }

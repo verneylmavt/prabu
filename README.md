@@ -28,6 +28,12 @@ Open [PRABU](http://127.0.0.1:3100), select **Masuk**, and choose **Warga**, **K
 - A clinic-confirmed positive result pauses preventive tracking for a close contact. Converting the contact to a patient keeps the old history and cancels future preventive visits. Staff can schedule follow-up on the patient record.
 - Medication reminders appear in the app on an eligible day until a dose is logged. Appointment reminders appear up to seven days ahead. Delivery outside the app would need a separate notification integration.
 
+## Hosted synthetic demo
+
+On Vercel, set `TB_DEMO_MODE=1` and `TB_SECURE_COOKIE=1` in the deployment environment. Set `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN` as server-only variables. Use a dedicated Turso demo database. The app creates the schema and adds its built-in synthetic records on first use. Later deployments reuse saved records.
+
+Keep Vercel Deployment Protection enabled for all URLs. Give selected testers a revocable Vercel share link and use synthetic data throughout the demo.
+
 ## Private configuration
 
 Copy `.env.example` to `.env`. Set `TB_DEMO_MODE=0` before configuring a private instance. This disables demo access and uses a separate SQLite database. Provision the initial staff and village kader accounts through the corresponding `TB_STAFF_*` and `TB_KADER_*` environment variables. Use passwords of 12 to 120 characters. Accepted kader village IDs are `kesamben-wetan`, `randegansari`, and `driyorejo`.
