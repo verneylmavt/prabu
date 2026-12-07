@@ -1,5 +1,4 @@
-import { ArrowRight, ChevronRight, MapPin, Wind, Pill, Stethoscope } from "lucide-react";
-import Image from "next/image";
+import { BookOpenText, ArrowRight, ChevronRight, MapPin, Wind, Pill, Stethoscope } from "lucide-react";
 import Link from "next/link";
 import { ServiceShortcuts } from "@/components/service-shortcuts";
 import { PublicFooter, PublicHeader } from "@/components/site";
@@ -12,7 +11,7 @@ const guides = [
 
 export default function Home() {
   return (
-    <>
+    <div className="public-page">
       <PublicHeader current="home" />
       <main className="home-main site-width">
         <header className="home-intro">
@@ -23,12 +22,12 @@ export default function Home() {
           <div className="home-care">
             <ServiceShortcuts />
             <Link href="/kenali-tb" className="guide-feature">
-              <Image className="feature-lungs" src="/media/lungs.webp" alt="" width={960} height={960} priority sizes="(max-width: 600px) 45vw, 270px" />
               <div className="feature-text">
                 <h2>Kenali TB</h2>
                 <p>Kenali gejalanya dan kapan perlu periksa.</p>
                 <span className="feature-link">Baca panduan <ArrowRight size={16} aria-hidden="true" /></span>
               </div>
+              <BookOpenText className="guide-book-icon" aria-hidden="true" strokeWidth={1.35} />
             </Link>
           </div>
           <section className="topic-index" aria-labelledby="topic-title">
@@ -42,6 +41,6 @@ export default function Home() {
         </div>
       </main>
       <PublicFooter />
-    </>
+    </div>
   );
 }

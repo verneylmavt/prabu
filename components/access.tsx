@@ -173,7 +173,7 @@ export function Access({ destination, mode, draft }: { destination: string | nul
     <section className="account-sheet" aria-labelledby="access-title">
       <header className="account-intro">
         <Link className="account-back" href="/"><ArrowLeft size={16} aria-hidden="true" /> Beranda</Link>
-        <h1 id="access-title">{registering ? "Daftar akun warga" : "Masuk ke Teman TB"}</h1>
+        <h1 id="access-title">{registering ? "Daftar akun warga" : "Masuk ke PRABU"}</h1>
         <p>{registering ? "Isi data diri agar petugas dapat menindaklanjuti skrining Anda." : "Gunakan email dan kata sandi akun Anda."}</p>
       </header>
       <div className="account-body">

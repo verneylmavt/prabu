@@ -3,9 +3,9 @@ import Link from "next/link";
 
 export function Wordmark({ workspace = false }: { workspace?: boolean }) {
   return (
-    <Link className="wordmark" href={workspace ? "/ruang" : "/"} aria-label="Beranda Teman TB">
+    <Link className="wordmark" href={workspace ? "/ruang" : "/"} aria-label="Beranda PRABU">
       <span className="brand-icon"><HeartPulse aria-hidden="true" size={22} strokeWidth={2.15} /></span>
-      <span>Teman<span className="wordmark-accent">TB</span></span>
+      <span>PRABU</span>
     </Link>
   );
 }
@@ -33,7 +33,7 @@ export function PublicFooter() {
       <div className="site-width footer-inner">
         <div>
           <Wordmark />
-          <p>Skrining dan pendampingan TB untuk warga Driyorejo.</p>
+          <p>Platform Respons, Aksi, dan Bina Upaya Tuberkulosis</p>
         </div>
         <nav aria-label="Tautan informasi">
           <Link href="/kenali-tb">Kenali TB</Link>

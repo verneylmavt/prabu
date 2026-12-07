@@ -12,7 +12,7 @@ function newResident() {
     villageId: "kesamben-wetan",
     address: "Dusun Pengujian",
     email: "warga-" + randomUUID() + "@example.test",
-    password: "TemanTB-test2026!",
+    password: "PRABU-test2026!",
   };
 }
 

@@ -20,7 +20,7 @@ function testPerson() {
     address: "Dusun Pengujian",
     villageId: "kesamben-wetan",
     email: "tahap-" + randomUUID() + "@example.test",
-    password: "Pengujian-Teman-TB!",
+    password: "Pengujian-PRABU!",
   };
 }
 

@@ -1,17 +1,16 @@
-/* Hallmark â€” Teman TB services-first care workspace. */
-/* White surfaces, four service pictograms, and a shallow anatomical guide. */
+/* PRABU shared surfaces, typography, and controls. */
 :root {
   --font-body: "Manrope Variable", "Segoe UI", sans-serif;
-  --paper: #f4f7f6;
+  --paper: #f5f7fb;
   --surface: #fff;
-  --ink: #172523;
-  --muted: #54645f;
-  --line: #dce5e2;
-  --brand: #006f6c;
-  --brand-strong: #005751;
-  --brand-soft: #e1f2ef;
-  --brand-glow: #9ccfca;
-  --hero-paper: #d8eeed;
+  --ink: #17263a;
+  --muted: #52647a;
+  --line: #dbe3ed;
+  --brand: #075bea;
+  --brand-strong: #1249ab;
+  --brand-soft: #e7efff;
+  --brand-glow: #abbffa;
+  --hero-paper: #eaf1ff;
   --green: #206951;
   --green-soft: #e8f3ed;
   --warn: #875715;
@@ -27,7 +26,7 @@
   --sky-soft: #e3eff7;
   --mint: #38694e;
   --mint-soft: #e6f1e7;
-  --hero-ink: #173c3a;
+  --hero-ink: #15376e;
   --nav-surface: #fff;
   --radius: 16px;
   --width: 1360px;
@@ -67,7 +66,6 @@ svg { flex-shrink: 0; }
 .public-header-inner, .workspace-header-inner { display: flex; align-items: center; gap: 32px; min-height: 72px; }
 .wordmark { display: inline-flex; align-items: center; gap: 8px; width: fit-content; min-height: 44px; color: var(--ink); font-size: 1.34rem; font-weight: 760; letter-spacing: -.055em; white-space: nowrap; }
 .brand-icon { width: 34px; height: 34px; display: grid; place-items: center; border-radius: 11px; background: var(--brand); color: var(--surface); }
-.wordmark-accent { color: var(--brand); margin-left: 2px; }
 .public-nav, .workspace-nav { display: flex; align-items: center; gap: 4px; }
 .public-nav a, .workspace-nav a { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 8px 14px; color: var(--muted); white-space: nowrap; border-radius: 10px; font-size: .875rem; font-weight: 620; }
 .public-nav a[aria-current], .workspace-nav a[aria-current] { color: var(--brand); background: var(--brand-soft); }
@@ -91,8 +89,8 @@ svg { flex-shrink: 0; }
 .shortcut-education { --tile: var(--mint-soft); --drawing: var(--mint); }
 .service-shortcut:hover .shortcut-art { box-shadow: inset 0 0 0 2px var(--drawing); }
 .service-shortcut:hover { color: var(--brand); }
-.guide-feature { position: relative; isolation: isolate; overflow: clip; display: flex; align-items: center; min-height: 200px; margin-top: 32px; padding: 28px 32px; border-radius: 20px; background: var(--hero-paper); color: var(--hero-ink); }
-.feature-lungs { position: absolute; z-index: -1; top: 50%; right: 4%; width: min(46%, 196px); height: auto; aspect-ratio: 1; object-fit: contain; transform: translateY(-50%); mix-blend-mode: multiply; filter: hue-rotate(-24deg) saturate(.73); mask-image: radial-gradient(ellipse closest-side, black 76%, transparent 117%); }
+.guide-feature { justify-content: space-between; gap: 16px; position: relative; isolation: isolate; overflow: clip; display: flex; align-items: center; min-height: 200px; margin-top: 32px; padding: 28px 32px; border-radius: 20px; background: var(--hero-paper); color: var(--hero-ink); }
+.guide-book-icon { width: clamp(52px, 7vw, 88px); height: auto; color: var(--brand); justify-self: center; }
 .feature-text { width: 54%; }
 .feature-text h2 { font-size: clamp(1.5rem,2.45vw,2rem); font-weight: 720; letter-spacing: -.05em; }
 .feature-text p { margin-top: 8px; max-width: 220px; font-size: .94rem; line-height: 1.5; }
@@ -106,7 +104,8 @@ svg { flex-shrink: 0; }
 .topic-index li a:hover { color: var(--brand); }
 .topic-index li a > svg { margin-left: auto; color: var(--muted); }
 .topic-icon { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 12px; background: var(--paper); color: var(--brand); }
-.public-footer { border-top: 1px solid var(--line); background: var(--paper); }
+.public-page { min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; }
+.public-footer { margin-top: auto; border-top: 1px solid var(--line); background: var(--paper); }
 .footer-inner { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 16px; padding-block: 20px; }
 .footer-inner p { font-size: .81rem; color: var(--muted); }
 .footer-inner nav { display: flex; gap: 20px; color: var(--muted); }
@@ -144,7 +143,7 @@ svg { flex-shrink: 0; }
   .shortcut-art { height: clamp(54px,16vw,68px); border-radius: 16px; }
   .shortcut-art svg { width: 26px; height: 26px; }
   .guide-feature { min-height: 152px; margin-top: 24px; padding: 20px; border-radius: 16px; }
-  .feature-lungs { right: 1%; }
+  .guide-feature .guide-book-icon { margin-right: 8px; }
   .feature-text { width: 56%; }
   .feature-text p { font-size: .84rem; }
   .feature-link { font-size: .8rem; margin-top: 2px; }

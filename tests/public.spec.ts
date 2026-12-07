@@ -16,19 +16,38 @@ test("the public services fit in the first viewport at all four widths", async (
       expect(box?.width).toBeGreaterThanOrEqual(44);
       expect(box?.height).toBeGreaterThanOrEqual(44);
     }
-    await expect.poll(() => page.locator(".feature-lungs").evaluate(node => (node as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+    await expect(page).toHaveTitle("PRABU");
+    await expect(page.getByRole("link", { name: "Beranda PRABU" }).first()).toBeVisible();
+    await expect(page.locator(".guide-feature .guide-book-icon")).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
   }
   await page.getByRole("link", { name: "Obat", exact: true }).click();
   await expect(page).toHaveURL(/masuk\?tujuan=treatment$/);
-  await expect(page.getByRole("heading", { name: "Masuk ke Teman TB" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Masuk ke PRABU" })).toBeVisible();
   expect(errors).toEqual([]);
+});
+
+test("the public footer reaches the bottom on short and scrolling pages", async ({ page }) => {
+  for (const viewport of [{ width: 1420, height: 1084 }, { width: 390, height: 667 }]) {
+    await page.setViewportSize(viewport);
+    for (const path of ["/", "/kenali-tb"]) {
+      await page.goto(path);
+      const footer = page.getByRole("contentinfo");
+      await footer.scrollIntoViewIfNeeded();
+      await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+      const box = await footer.boundingBox();
+      expect(box).not.toBeNull();
+      expect(Math.abs(box!.y + box!.height - viewport.height)).toBeLessThanOrEqual(1);
+      const contentEnd = await page.getByRole("main").evaluate(main => main.getBoundingClientRect().bottom);
+      expect(box!.y).toBeGreaterThanOrEqual(contentEnd - 1);
+    }
+  }
 });
 
 test("a visitor can begin screening in one tap and submit the same answers after sign-in", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("link", { name: "Skrining", exact: true }).click();
-  await expect(page).toHaveTitle("Skrining mandiri | Teman TB");
+  await expect(page).toHaveTitle("Skrining mandiri | PRABU");
   const initial: Workspace = (await (await page.request.get("/api/workspace")).json()).data;
   expect(initial.user).toBeNull();
   for (const [index, question] of initial.questions.entries()) {

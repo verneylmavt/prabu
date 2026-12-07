@@ -1,8 +1,7 @@
 "use client";
 
-import { ArrowRight, ArrowUpRight, ChevronDown } from "lucide-react";
+import { BookOpenText, ArrowRight, ArrowUpRight, ChevronDown } from "lucide-react";
 import Link from "next/link";
-import Image from "next/image";
 import { useEffect } from "react";
 import "./access-education.css";
 
@@ -42,7 +41,7 @@ export function Education({ embedded = false }: { embedded?: boolean }) {
             Mulai skrining <ArrowRight size={17} aria-hidden="true" />
           </Link>
         </div>
-        <Image className="guide-anatomy" src="/media/lungs.webp" width={960} height={960} sizes="(max-width: 600px) 30vw, 175px" alt="Ilustrasi paru-paru" />
+        <BookOpenText className="guide-book-icon" aria-hidden="true" strokeWidth={1.35} />
       </header>
       <div className="guide-content">
         <section className="guide-questions" aria-label="Pertanyaan tentang TB">

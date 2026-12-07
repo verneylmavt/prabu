@@ -99,13 +99,6 @@
 }
 .guide-intro-copy { min-width: 0; }
 .guide-intro p { max-width: 38ch; font-size: .9375rem; }
-.guide-anatomy {
-  display: block;
-  width: 100%;
-  height: auto;
-  mix-blend-mode: multiply;
-  mask-image: radial-gradient(ellipse at center, black 53%, transparent 73%);
-}
 .guide-start { margin-top: 16px; }
 .guide-content { margin-top: 24px; }
 .guide-question { scroll-margin-top: 16px; border-bottom: 1px solid var(--line); }

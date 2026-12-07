@@ -1,6 +1,6 @@
-# Teman TB
+# PRABU
 
-Teman TB is a mobile-first Next.js application for TB screening and patient support in Driyorejo. The interface is in Indonesian. The local demo includes residents, a village kader, and Puskesmas staff.
+PRABU (Platform Respons, Aksi, dan Bina Upaya Tuberkulosis) is a mobile-first Next.js application for TB screening and patient support in Driyorejo. The interface is in Indonesian. The local demo includes residents, a village kader, and Puskesmas staff.
 
 ## Run locally
 
@@ -11,7 +11,7 @@ npm ci
 npm run dev -- --hostname 127.0.0.1 --port 3100
 ```
 
-Open [Teman TB](http://127.0.0.1:3100), select **Masuk**, and choose **Warga**, **Kader**, or **Petugas** under **Coba dengan data contoh**. Demo records are synthetic. Use synthetic values when creating additional demo records. The demo database is stored at `.data/demo.sqlite` and persists across restarts.
+Open [PRABU](http://127.0.0.1:3100), select **Masuk**, and choose **Warga**, **Kader**, or **Petugas** under **Coba dengan data contoh**. Demo records are synthetic. Use synthetic values when creating additional demo records. The demo database is stored at `.data/demo.sqlite` and persists across restarts.
 
 ## Workflows
 
@@ -44,4 +44,4 @@ npx playwright install chromium
 npm run test:e2e
 ```
 
-The Playwright server starts on port 3101 with an isolated demo database. The blue lung illustration on the home page was generated for this project.
+The Playwright server starts on port 3101 with an isolated demo database.

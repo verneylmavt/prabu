@@ -3,14 +3,15 @@ import "@fontsource-variable/manrope";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: { default: "Teman TB", template: "%s | Teman TB" },
-  description: "Skrining gejala TB, catatan minum obat, dan jadwal kontrol untuk warga Driyorejo.",
+  title: { default: "PRABU", template: "%s | PRABU" },
+  applicationName: "PRABU",
+  description: "Platform Respons, Aksi, dan Bina Upaya Tuberkulosis. Skrining gejala TB, catatan minum obat, dan jadwal kontrol untuk warga Driyorejo.",
 };
 
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
-  themeColor: "#ffffff",
+  themeColor: "#075bea",
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {

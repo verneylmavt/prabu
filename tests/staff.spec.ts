@@ -100,6 +100,18 @@ test("staff can switch villages, and village scope survives navigation", async (
   await expect(page.getByText("Tidak ada data yang sesuai")).toBeVisible();
 });
 
+test("staff can see all seven medication calendar columns at 320px", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 800 });
+  await signIn(page, "Petugas");
+  await page.getByRole("link", { name: "Pasien", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Pasien TB", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: /^Dewi Anggraini/ }).click();
+
+  const calendar = page.getByRole("region", { name: "Kalender minum obat" });
+  await calendar.scrollIntoViewIfNeeded();
+  await expect(calendar.getByText("Min", { exact: true })).toBeInViewport({ ratio: 1 });
+});
+
 test("staff converts a screening, assigns treatment, records a visit, and converts a linked contact", async ({ page, request }) => {
   test.setTimeout(75_000);
   const unique = String(Date.now());

@@ -545,6 +545,13 @@ button.staff-stat {
   min-width: 0;
 }
 
+@media (max-width: 374px) {
+  .staff-detail-grid .resident-calendar-scroller {
+    /* Reclaim the page gutter and panel padding for seven 44px day buttons. */
+    margin-inline: calc(4px - var(--gutter) - 16px);
+  }
+}
+
 .staff-facts {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
