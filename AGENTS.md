@@ -1,4 +1,19 @@
-# Repository instructions
+# PRABU
+
+PRABU (Platform Respons, Aksi, dan Bina Upaya Tuberkulosis) is a mobile-first, Indonesian-language web app for TB screening and patient support in Driyorejo, Gresik. It connects residents with village health workers (kader) and Puskesmas Driyorejo staff.
+
+## How people use the app
+
+- **Visitors** can open the TB education guide or start a six-question symptom screening from the home page. Signing in or registering preserves their answers. Residents give consent before submitting their answers for review.
+- **Residents (Warga)** can see their screening history and follow-up status. Residents with a treatment record can log daily doses in the medication calendar and check reminders and upcoming visits. Residents enrolled as close contacts can access their preventive treatment through **Kontak erat**.
+- **Village health workers (Kader)** use their assigned village’s follow-up queue to identify residents who need contact or support. They can view screening and treatment records for that village. Puskesmas staff enter clinical screening results.
+- **Puskesmas staff (Petugas)** review submissions, record examination results, enroll patients and close contacts, set up treatment monitoring, and schedule or reschedule follow-up visits. A submitted questionnaire prompts review. Diagnosis requires clinical examination.
+
+## Code map
+
+The app uses Next.js and SQLite. The public home is at `/`, the education guide at `/kenali-tb`, and sign-in and guest screening at `/masuk`. The signed-in workspace at `/ruang` shows the tools available to the current role. Changes to records go through `/api/workspace`. Look in `lib/server/` for database access, role permissions, and treatment calendar logic.
+
+## Git workflow
 
 - You may commit changes to this repository and push them to GitHub without asking for routine approval.
 - Stage only files needed for the task. Before committing, review the staged file list with `git diff --cached --name-status` and the contents with `git diff --cached`.
