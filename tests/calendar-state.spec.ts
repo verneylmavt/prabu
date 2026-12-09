@@ -1,6 +1,7 @@
 import { randomInt, randomUUID } from "node:crypto";
 import { expect, test, type APIRequestContext } from "@playwright/test";
 import type { Workspace } from "../lib/server/contracts";
+import { localHour } from "../lib/server/calendar";
 
 async function act(request: APIRequestContext, action: string, fields: Record<string, unknown> = {}) {
   const response = await request.post("/api/workspace", { data: { action, ...fields } });
@@ -17,6 +18,7 @@ function testPerson() {
     nik: "00000000" + suffix,
     phone: "08000" + suffix,
     gender: "Laki-laki",
+    dateOfBirth: "1990-05-21",
     address: "Dusun Pengujian",
     villageId: "kesamben-wetan",
     email: "tahap-" + randomUUID() + "@example.test",
@@ -38,7 +40,8 @@ test("a medication-code correction preserves enrollment and a positive contact p
     if (!contact) throw new Error("Missing new contact");
     const code = String(randomInt(11_000_000_000, 19_000_000_000));
     const replacement = String(randomInt(21_000_000_000, 29_000_000_000));
-    const treatment = { caseId: contact.id, startDate: registered.today, endDate: registered.today };
+    await act(staff, "link-contact", { caseId: contact.id });
+    const treatment = { caseId: contact.id, startDate: registered.today };
     await act(staff, "configure-treatment", { ...treatment, code });
     const claimed = await act(resident, "activate-treatment", { code, kind: "contact" });
     expect(claimed.cases.find((record) => record.id === contact.id)?.activated).toBe(true);
@@ -49,7 +52,7 @@ test("a medication-code correction preserves enrollment and a positive contact p
     expect(correctedCourse?.activated).toBe(true);
     expect(correctedCourse?.doses).toEqual([{ date: registered.today, taken: true }]);
     const cleared = await act(resident, "log-dose", { caseId: contact.id, date: registered.today, taken: false });
-    expect(cleared.reminders.some((reminder) => reminder.caseId === contact.id && reminder.kind === "dose")).toBe(true);
+    expect(cleared.reminders.some((reminder) => reminder.caseId === contact.id && reminder.kind === "dose")).toBe(localHour() >= 8);
 
     await act(staff, "update-contact", { caseId: contact.id, assessment: "positive" });
     const pausedResponse = await resident.get("/api/workspace");

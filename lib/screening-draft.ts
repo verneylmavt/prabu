@@ -1,19 +1,28 @@
 "use client";
 
-type Draft = {
-  id: string;
+export type ScreeningDraft = {
   answers: Record<string, boolean>;
+  details: Record<string, string>;
+};
+
+type StoredDraft = {
+  id: string;
+  data: ScreeningDraft;
   residentId?: number;
 };
 
 // Keep health answers in this tab's memory during the sign-in handoff.
-let draft: Draft | undefined;
+let draft: StoredDraft | undefined;
 
-export function setScreeningDraft(answers: Record<string, boolean>) {
+export function setScreeningDraft({ answers, details }: ScreeningDraft) {
   const bytes = crypto.getRandomValues(new Uint8Array(16));
   const id = Array.from(bytes, byte => byte.toString(16).padStart(2, "0")).join("");
-  draft = { id, answers: { ...answers } };
+  draft = { id, data: { answers: { ...answers }, details: { ...details } } };
   return id;
+}
+
+export function getGuestScreeningDraft(): ScreeningDraft | undefined {
+  return draft?.residentId === undefined ? draft?.data : undefined;
 }
 
 export function attachScreeningDraft(id: string | null, residentId: number) {
@@ -22,8 +31,8 @@ export function attachScreeningDraft(id: string | null, residentId: number) {
   return true;
 }
 
-export function getScreeningDraft(residentId: number) {
-  return draft?.residentId === residentId ? draft.answers : undefined;
+export function getScreeningDraft(residentId: number): ScreeningDraft | undefined {
+  return draft?.residentId === residentId ? draft.data : undefined;
 }
 
 export function clearScreeningDraft() {

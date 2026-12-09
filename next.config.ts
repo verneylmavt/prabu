@@ -6,6 +6,10 @@ const nextConfig: NextConfig = {
   experimental: { agentUpgrade: false },
   devIndicators: false,
   poweredByHeader: false,
+  outputFileTracingExcludes: {
+    "/*": ["./.data/**/*"],
+    "next-server": ["./.data/**/*"],
+  },
 };
 
 export default nextConfig;

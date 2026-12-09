@@ -3,7 +3,7 @@
 .account-sheet { max-width: 448px; }
 .tb-guide { max-width: 680px; }
 .account-intro { margin-bottom: 24px; }
-.account-back, .account-switch :is(a,button), .guide-sources a {
+.account-back, .account-link, .account-switch :is(a,button), .guide-sources a {
   display: inline-flex;
   align-items: center;
   min-height: 44px;
@@ -13,7 +13,7 @@
   font-weight: 650;
 }
 .account-back { margin-bottom: 8px; color: var(--muted); }
-.account-back:hover, .account-switch :is(a,button):hover, .guide-sources a:hover { text-decoration: underline; }
+.account-back:hover, .account-link:hover, .account-switch :is(a,button):hover, .guide-sources a:hover { text-decoration: underline; }
 .account-intro h1, .guide-intro h1 {
   font-size: clamp(1.875rem, 4vw, 2.5rem);
   letter-spacing: -.048em;
@@ -29,7 +29,7 @@
   border-bottom: 1px solid var(--line);
   padding: 0 0 24px;
 }
-.account-fields legend, .account-demos h2, .guide-sources h2 {
+.account-fields legend, .guide-sources h2 {
   font-size: 1rem;
   line-height: 1.4;
   font-weight: 680;
@@ -70,22 +70,36 @@
 }
 .account-switch { margin-top: 8px; text-align: center; color: var(--muted); font-size: .875rem; }
 .account-switch a { padding-inline: 3px; }
+.account-form > .account-link { justify-self: start; margin-block: -8px; }
 .account-demos, .guide-sources {
   margin-top: 24px;
   padding-top: 24px;
   border-top: 1px solid var(--line);
 }
-.account-demos-list { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 8px; margin-top: 16px; }
-.account-demos-list .button {
-  min-height: 48px;
-  padding: 8px 4px;
-  gap: 6px;
-  border-radius: 12px;
-  font-size: .8125rem;
-  font-weight: 600;
+.account-demos .button { width: 100%; }
+.account-roles { display: grid; gap: 10px; }
+.account-roles .account-role {
+  min-height: 60px;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  padding-inline: 16px;
+  gap: 12px;
+  text-align: left;
 }
-.account-demos-list svg { color: var(--brand-strong); }
+.account-roles svg, .account-demos svg { color: var(--brand-strong); }
+.account-roles + .form-message { margin-top: 16px; }
 .account-retry { margin-bottom: 16px; justify-items: start; }
+.account-recovery-result { display: grid; gap: 16px; }
+.account-recovery-result .account-link { justify-self: start; }
+.account-inbox-messages {
+  margin-top: 24px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--muted);
+}
 /* The guest questionnaire sits directly on the white page, aligned with its heading. */
 .guest-screening .resident-form {
   padding: 0;

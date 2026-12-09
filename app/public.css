@@ -1,0 +1,61 @@
+.footer-inner nav {
+  flex-wrap: wrap;
+  gap: 0 20px;
+}
+
+.footer-partnership {
+  flex-basis: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 24px;
+  border-top: 1px solid var(--line);
+  padding-top: 16px;
+}
+
+.footer-partnership p {
+  max-width: 58ch;
+}
+
+.footer-partners {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px 18px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.footer-partners img {
+  display: block;
+  width: auto;
+  height: 56px;
+}
+
+.guide-faq {
+  margin-top: 24px;
+  padding-top: 20px;
+  border-top: 1px solid var(--line);
+}
+
+.guide-faq h2 {
+  margin-bottom: 6px;
+  font-size: 1.2rem;
+  font-weight: 700;
+}
+
+@media (max-width: 360px) {
+  .public-header-inner {
+    gap: 4px;
+  }
+
+  .public-header-inner > .button {
+    padding-inline: 9px;
+  }
+
+  .public-nav a {
+    padding-inline: 6px;
+  }
+}

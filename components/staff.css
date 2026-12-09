@@ -348,6 +348,17 @@ button.staff-stat {
   gap: 10px;
 }
 
+.staff-date-range {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.staff-date-range input {
+  max-width: 100%;
+}
+
 .staff-filter-group,
 .staff-filter-search {
   display: grid;
@@ -442,6 +453,13 @@ button.staff-stat {
   grid-column: 2;
   grid-row: 2;
   justify-self: start;
+}
+
+.staff-row-status,
+.staff-inline-status {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
 }
 
 .staff-row-status:empty {
@@ -546,6 +564,10 @@ button.staff-stat {
 }
 
 @media (max-width: 374px) {
+  .staff-date-range {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
   .staff-detail-grid .resident-calendar-scroller {
     /* Reclaim the page gutter and panel padding for seven 44px day buttons. */
     margin-inline: calc(4px - var(--gutter) - 16px);
@@ -612,6 +634,21 @@ button.staff-stat {
   min-width: 0;
   color: var(--ink);
   font-size: .95rem;
+}
+
+.staff-related-contacts li {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 3px;
+}
+
+.staff-answer-detail {
+  grid-column: 1 / -1;
+  margin: 0;
+  overflow-wrap: anywhere;
+  color: var(--muted);
+  font-size: .9rem;
+  line-height: 1.5;
+  white-space: pre-wrap;
 }
 
 .staff-appointments > li,
@@ -723,6 +760,43 @@ button.staff-stat {
   margin-top: 6px;
 }
 
+.staff-delete ul {
+  margin: 0;
+  padding-inline-start: 20px;
+  color: var(--muted);
+  line-height: 1.5;
+}
+
+.staff-delete li + li {
+  margin-top: 6px;
+}
+
+.staff-delete summary,
+.staff-delete .button {
+  color: var(--danger);
+}
+
+.staff-media-list video {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  aspect-ratio: 16 / 9;
+  border-radius: 8px;
+  background: #181818;
+}
+
+.staff-course-history > :not(summary) {
+  margin-top: 12px;
+}
+
+.staff-history-dates {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  margin: 0;
+  padding-inline-start: 20px;
+}
+
 .staff-date-pill {
   display: inline-flex;
   align-items: center;
@@ -751,8 +825,12 @@ button.staff-stat {
     grid-template-columns: minmax(0, 1.8fr) repeat(2, minmax(0, 1fr));
   }
 
+  .staff-date-range {
+    grid-template-columns: repeat(2, minmax(0, 190px));
+  }
+
   .staff-row {
-    grid-template-columns: 36px minmax(0, 1fr) minmax(70px, auto) 17px;
+    grid-template-columns: 36px minmax(0, 1fr) minmax(70px, min(43%, 245px)) 17px;
     padding: 16px 4px;
   }
 

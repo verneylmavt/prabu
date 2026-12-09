@@ -24,6 +24,7 @@ export interface User extends Person {
   role: Role;
   weight: number | null;
   height: number | null;
+  dateOfBirth: string | null;
 }
 
 export interface Question {
@@ -36,6 +37,9 @@ export interface Screening {
   person: Person;
   status: ScreeningStatus;
   answers: Record<string, boolean>;
+  details: Record<string, string>;
+  questions: Question[];
+  questionnaireVersion: 1 | 2;
   submittedAt: string;
   notes: string;
   convertedCaseId: number | null;
@@ -50,6 +54,37 @@ export interface Followup {
   date: string;
   notes: string;
   recordedAt: string;
+  outcome?: "verified_taken" | "confirmed_missed";
+}
+
+export interface MedicationVideo {
+  id: string;
+  date: string;
+  status: "uploaded";
+  canPlay: boolean;
+}
+
+export interface SideEffectReport {
+  id: number;
+  onsetDate: string | null;
+  symptoms: string | null;
+  status: "pending" | "reviewed" | "resolved";
+  notes: string;
+  submittedAt: string;
+}
+
+export interface CourseHistory {
+  id: number;
+  startDate: string | null;
+  endDate: string | null;
+  firstDoseDate: string | null;
+  closedAt: string;
+  treatmentNotes: string;
+  status: TreatmentStatus;
+  doses: Dose[];
+  appointments: Appointment[];
+  videos: MedicationVideo[];
+  missedDates: string[];
 }
 
 export interface CareCase {
@@ -61,6 +96,16 @@ export interface CareCase {
   notes: string;
   sourceCaseId: number | null;
   convertedCaseId: number | null;
+  converted: boolean;
+  linked: boolean;
+  courseId: number | null;
+  firstDoseDate: string | null;
+  readyToComplete: boolean;
+  allowedBackfillDates: string[];
+  missedDates: string[];
+  courseHistory: CourseHistory[];
+  videos: MedicationVideo[];
+  sideEffects: SideEffectReport[];
   code: string | null;
   hasCode: boolean;
   startDate: string | null;
@@ -77,6 +122,9 @@ export interface CareCase {
 export interface Appointment {
   id: number;
   caseId: number;
+  courseId: number | null;
+  scheduleVersion: number;
+  scheduleChangedAt: string | null;
   date: string;
   time: string;
   notes: string;
@@ -103,4 +151,5 @@ export interface Workspace {
   appointments: Appointment[];
   reminders: Reminder[];
   demoEnabled: boolean;
+  recoveryEnabled: boolean;
 }

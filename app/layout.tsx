@@ -1,10 +1,11 @@
 import type { Metadata, Viewport } from "next";
 import "@fontsource-variable/manrope";
 import "./globals.css";
+import "./public.css";
 
 export const metadata: Metadata = {
-  title: { default: "PRABU", template: "%s | PRABU" },
-  applicationName: "PRABU",
+  title: { default: "PRABU TB", template: "%s | PRABU TB" },
+  applicationName: "PRABU TB",
   description: "Platform Respons, Aksi, dan Bina Upaya Tuberkulosis. Skrining gejala TB, catatan minum obat, dan jadwal kontrol untuk warga Driyorejo.",
 };
 
