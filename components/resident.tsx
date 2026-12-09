@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent, type ReactNode } from "react";
+import { useRef, useState, type FormEvent, type ReactNode } from "react";
 import {
   ArrowRight,
   Bell,
@@ -14,43 +14,65 @@ import {
   Pill,
   Clock3,
   MapPin,
+  Plus,
+  Video,
+  X,
 } from "lucide-react";
 import type {
   Appointment,
   CareCase,
+  CourseHistory,
+  MedicationVideo,
   Reminder,
   Screening,
+  SideEffectReport,
   Workspace,
 } from "../lib/server/contracts";
 import { readAppointmentNotes } from "../lib/appointment-notes";
+import type { ScreeningDraft } from "../lib/screening-draft";
+import { localDay } from "../lib/server/calendar";
 import { ServiceShortcuts } from "./service-shortcuts";
 import "./resident.css";
 
 export type ResidentSection = "overview" | "screening" | "treatment" | "contacts";
 
 type SubmitAction = (action: string, fields?: Record<string, unknown>) => Promise<Workspace>;
+type RefreshWorkspace = () => Promise<Workspace>;
 
 interface ResidentProps {
   active: ResidentSection;
-  screeningDraft?: Record<string, boolean>;
+  screeningDraft?: ScreeningDraft;
   onScreeningSent?: () => void;
   workspace: Workspace;
   submitAction: SubmitAction;
+  refreshWorkspace: RefreshWorkspace;
   navigate: (active: ResidentSection) => void;
 }
 
 const screeningLabels: Record<Screening["status"], string> = {
-  unexamined: "Belum diperiksa",
+  unexamined: "Menunggu",
   pending: "Menunggu hasil",
   negative: "Hasil negatif",
   positive: "Hasil positif",
 };
 
 const treatmentLabels: Record<CareCase["status"], string> = {
-  pending: "Menunggu aktivasi",
-  active: "Sedang berjalan",
+  pending: "Menunggu dosis pertama",
+  active: "On treatment",
   completed: "Tuntas",
-  restart: "Mulai ulang",
+  restart: "Mengulang",
+};
+
+const assessmentLabels: Record<CareCase["assessment"], string> = {
+  pending: "Menunggu pemeriksaan",
+  negative: "Hasil negatif",
+  positive: "Hasil positif",
+};
+
+const reportLabels: Record<SideEffectReport["status"], string> = {
+  pending: "Menunggu tindak lanjut",
+  reviewed: "Ditinjau",
+  resolved: "Selesai ditindaklanjuti",
 };
 
 const appointmentLabels: Record<Appointment["status"], string> = {
@@ -90,7 +112,17 @@ function errorMessage(error: unknown) {
 }
 
 function needsClinicFollowup(care: CareCase) {
-  return care.kind === "contact" && care.assessment === "positive" && !care.convertedCaseId;
+  return care.kind === "contact" && care.assessment === "positive" && !care.converted;
+}
+
+function treatmentTone(status: CareCase["status"]) {
+  if (status === "restart") return "attn";
+  return status === "active" || status === "completed" ? "good" : "";
+}
+
+function treatmentStatus(care: CareCase) {
+  if (care.status === "pending" && !care.activated) return care.hasCode ? "Menunggu aktivasi" : "Belum dimulai";
+  return treatmentLabels[care.status];
 }
 
 function Status({ children, tone = "" }: { children: ReactNode; tone?: string }) {
@@ -112,14 +144,31 @@ function ScreeningHistory({ screenings }: { screenings: Screening[] }) {
       ) : (
         <ul className="resident-list">
           {history.map((entry) => (
-            <li className="resident-row" key={entry.id}>
-              <div>
-                <h3>Skrining mandiri</h3>
-                <p>{formatSubmitted(entry.submittedAt)}</p>
+            <li className="resident-history-item" key={entry.id}>
+              <div className="resident-section-head">
+                <div>
+                  <h3>Skrining mandiri</h3>
+                  <p>{formatSubmitted(entry.submittedAt)}</p>
+                </div>
+                <Status tone={entry.status === "negative" ? "good" : entry.status === "positive" ? "attn" : ""}>
+                  {screeningLabels[entry.status]}
+                </Status>
               </div>
-              <Status tone={entry.status === "negative" ? "good" : entry.status === "positive" ? "attn" : ""}>
-                {screeningLabels[entry.status]}
-              </Status>
+              {entry.status === "unexamined" && <p>Menunggu pemeriksaan atau tes.</p>}
+              <details className="resident-disclosure">
+                <summary>Lihat jawaban</summary>
+                <dl className="resident-screening-answers">
+                  {entry.questions.map(({ id, text }) => (
+                    <div key={id}>
+                      <dt>{text}</dt>
+                      <dd>
+                        {typeof entry.answers[id] === "boolean" ? entry.answers[id] ? "Ya" : "Tidak" : "Tidak tercatat"}
+                        {entry.answers[id] && entry.details[id] && <p>{entry.details[id]}</p>}
+                      </dd>
+                    </div>
+                  ))}
+                </dl>
+              </details>
             </li>
           ))}
         </ul>
@@ -131,8 +180,8 @@ function ScreeningHistory({ screenings }: { screenings: Screening[] }) {
 interface ScreeningFormProps {
   workspace: Pick<Workspace, "questions">;
   submitAction?: SubmitAction;
-  guestContinue?: (answers: Record<string, boolean>) => void;
-  draftAnswers?: Record<string, boolean>;
+  guestContinue?: (draft: ScreeningDraft) => void;
+  draftAnswers?: ScreeningDraft;
   onSent?: () => void;
 }
 
@@ -140,31 +189,39 @@ export function ScreeningForm({ workspace, submitAction, guestContinue, draftAns
   const { questions } = workspace;
   const [step, setStep] = useState(() => {
     if (!draftAnswers) return 0;
-    const incomplete = questions.findIndex(({ id }) => typeof draftAnswers[id] !== "boolean");
+    const { answers, details } = draftAnswers;
+    const incomplete = questions.findIndex(({ id }) =>
+      typeof answers[id] !== "boolean" || (answers[id] && !details[id]?.trim()));
     return incomplete < 0 ? questions.length : incomplete;
   });
-  const [answers, setAnswers] = useState<Record<string, boolean>>(() => {
-    const restored: Record<string, boolean> = {};
-    for (const { id } of questions) {
-      const answer = draftAnswers?.[id];
-      if (typeof answer === "boolean") restored[id] = answer;
-    }
-    return restored;
-  });
+  const [answers, setAnswers] = useState<Record<string, boolean>>(() => draftAnswers?.answers ?? {});
+  const [details, setDetails] = useState<Record<string, string>>(() => draftAnswers?.details ?? {});
   const [consent, setConsent] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState(false);
   const [sent, setSent] = useState(false);
   const [showRequired, setShowRequired] = useState(false);
+  const detailField = useRef<HTMLTextAreaElement>(null);
   const question = questions[step];
-  const canSend = consent && questions.every(({ id }) => typeof answers[id] === "boolean");
+
+  function currentDraft(): ScreeningDraft {
+    const currentAnswers: ScreeningDraft["answers"] = {};
+    const currentDetails: ScreeningDraft["details"] = {};
+    for (const { id } of questions) {
+      if (typeof answers[id] === "boolean") currentAnswers[id] = answers[id];
+      if (answers[id] && details[id]) currentDetails[id] = details[id];
+    }
+    return { answers: currentAnswers, details: currentDetails };
+  }
 
   async function advance(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (question) {
-      if (typeof answers[question.id] !== "boolean") {
+      const answer = answers[question.id];
+      if (typeof answer !== "boolean" || (answer && !details[question.id]?.trim())) {
         setShowRequired(true);
+        if (answer) detailField.current?.focus();
         return;
       }
       setShowRequired(false);
@@ -172,10 +229,10 @@ export function ScreeningForm({ workspace, submitAction, guestContinue, draftAns
       return;
     }
     if (guestContinue) {
-      guestContinue(answers);
+      guestContinue(currentDraft());
       return;
     }
-    if (!canSend) {
+    if (!consent) {
       setShowRequired(true);
       return;
     }
@@ -184,7 +241,7 @@ export function ScreeningForm({ workspace, submitAction, guestContinue, draftAns
     setError(false);
     setMessage("");
     try {
-      await submitAction("submit-screening", { answers, consent: true });
+      await submitAction("submit-screening", { ...currentDraft(), consent: true });
       setSent(true);
       onSent?.();
     } catch (caught) {
@@ -198,6 +255,7 @@ export function ScreeningForm({ workspace, submitAction, guestContinue, draftAns
   function reset() {
     setStep(0);
     setAnswers({});
+    setDetails({});
     setConsent(false);
     setShowRequired(false);
     setMessage("");
@@ -227,7 +285,7 @@ export function ScreeningForm({ workspace, submitAction, guestContinue, draftAns
       </div>
       {question ? (
         <fieldset key={question.id} className="resident-question">
-          <legend>{question.text}</legend>
+          <legend id={"screening-" + question.id}>{question.text}</legend>
           {[true, false].map((answer) => (
             <label className="resident-answer" key={String(answer)}>
               <input
@@ -235,7 +293,7 @@ export function ScreeningForm({ workspace, submitAction, guestContinue, draftAns
                 name={question.id}
                 value={String(answer)}
                 checked={answers[question.id] === answer}
-                aria-describedby={showRequired ? "screening-required" : undefined}
+                aria-describedby={showRequired && typeof answers[question.id] !== "boolean" ? "screening-required" : undefined}
                 onChange={() => {
                   setAnswers((previous) => ({ ...previous, [question.id]: answer }));
                   setShowRequired(false);
@@ -244,7 +302,33 @@ export function ScreeningForm({ workspace, submitAction, guestContinue, draftAns
               <span>{answer ? "Ya" : "Tidak"}</span>
             </label>
           ))}
-          {showRequired && <p className="resident-invalid" id="screening-required" role="alert">Pilih Ya atau Tidak untuk melanjutkan.</p>}
+          {answers[question.id] && (
+            <div className="resident-screening-detail">
+              <label className="resident-control">
+                <span id={"screening-detail-" + question.id}>Keterangan</span>
+                <textarea
+                  ref={detailField}
+                  name={question.id + "-detail"}
+                  value={details[question.id] ?? ""}
+                  aria-required="true"
+                  aria-invalid={showRequired || undefined}
+                  aria-labelledby={"screening-detail-" + question.id + " screening-" + question.id}
+                  aria-describedby={showRequired ? "screening-required" : undefined}
+                  rows={3}
+                  maxLength={1000}
+                  onChange={(event) => {
+                    const value = event.target.value;
+                    setDetails((previous) => ({ ...previous, [question.id]: value }));
+                    if (value.trim()) setShowRequired(false);
+                  }}
+                />
+              </label>
+              {showRequired && <p className="resident-invalid" id="screening-required" role="alert">Isi keterangan untuk jawaban Ya.</p>}
+            </div>
+          )}
+          {showRequired && typeof answers[question.id] !== "boolean" && (
+            <p className="resident-invalid" id="screening-required" role="alert">Pilih Ya atau Tidak untuk melanjutkan.</p>
+          )}
         </fieldset>
       ) : guestContinue ? (
         <div className="resident-stack">
@@ -281,7 +365,7 @@ export function ScreeningForm({ workspace, submitAction, guestContinue, draftAns
         </button>
       </div>
       {guestContinue && question && (
-        <p className="account-switch guest-signin">Sudah punya akun? <button type="button" onClick={() => guestContinue(answers)}>Masuk</button></p>
+        <p className="account-switch guest-signin">Sudah punya akun? <button type="button" onClick={() => guestContinue(currentDraft())}>Masuk</button></p>
       )}
     </form>
   );
@@ -342,11 +426,13 @@ function ReminderList({ reminders, submitAction }: { reminders: Reminder[]; subm
   );
 }
 
-function activeOnDate(care: CareCase, date: string) {
-  return care.activated && !care.convertedCaseId && !needsClinicFollowup(care) &&
-    (care.status === "active" || care.status === "restart") &&
-    Boolean(care.startDate && care.endDate && date >= care.startDate && date <= care.endDate) &&
-    (!care.completedDate || date <= care.completedDate);
+function currentCourse(care: CareCase) {
+  return care.activated && !care.converted && !needsClinicFollowup(care) && care.status !== "completed";
+}
+
+function canRecordToday(care: CareCase, today: string) {
+  return currentCourse(care) && Boolean(care.startDate && today >= care.startDate) &&
+    (!care.firstDoseDate || !care.endDate || today <= care.endDate);
 }
 
 function TodayDose({ care, today, submitAction }: { care: CareCase; today: string; submitAction: SubmitAction }) {
@@ -358,7 +444,7 @@ function TodayDose({ care, today, submitAction }: { care: CareCase; today: strin
     setBusy(true);
     setError("");
     try {
-      await submitAction("log-dose", { caseId: care.id, date: today, taken: true });
+      await submitAction("log-dose", { caseId: care.id, courseId: care.courseId, date: today, taken: true });
     } catch (cause) {
       setError(errorMessage(cause));
     } finally {
@@ -370,8 +456,9 @@ function TodayDose({ care, today, submitAction }: { care: CareCase; today: strin
     <section className="resident-today" aria-label="Obat hari ini">
       <div className="resident-today-head">
         <span className="resident-icon"><Pill size={22} aria-hidden="true" /></span>
-        <div><h2>Obat hari ini</h2><p>{care.kind === "contact" ? "Terapi pencegahan TB" : "Pengobatan TB"}</p></div>
+        <div><h2>Obat hari ini</h2><p>{care.kind === "contact" ? "Terapi pencegahan TB" : "Terapi OAT"}</p></div>
       </div>
+      {care.status !== "active" && <div><Status tone={treatmentTone(care.status)}>{treatmentStatus(care)}</Status></div>}
       {taken ? <p className="resident-dose-saved" role="status"><Check size={18} aria-hidden="true" />Sudah dicatat hari ini</p>
         : <button className="button button-primary" type="button" disabled={busy} onClick={() => void logDose()}>
             {busy ? "Menyimpan…" : "Catat minum obat"}<Check size={17} aria-hidden="true" />
@@ -383,11 +470,11 @@ function TodayDose({ care, today, submitAction }: { care: CareCase; today: strin
 
 function Overview({ workspace, navigate, submitAction }: Pick<ResidentProps, "workspace" | "navigate" | "submitAction">) {
   const name = workspace.user?.name.trim();
-  const currentCases = new Set(workspace.cases.filter((care) => !care.convertedCaseId).map(({ id }) => id));
+  const currentCases = new Set(workspace.cases.filter((care) => !care.converted).map(({ id }) => id));
   const appointment = workspace.appointments
     .filter((entry) => currentCases.has(entry.caseId) && entry.status === "scheduled" && entry.date >= workspace.today)
     .sort((a, b) => a.date.localeCompare(b.date) || a.time.localeCompare(b.time))[0];
-  const courses = workspace.cases.filter((care) => activeOnDate(care, workspace.today));
+  const courses = workspace.cases.filter((care) => canRecordToday(care, workspace.today));
   const latest = [...workspace.screenings].sort((a, b) => b.submittedAt.localeCompare(a.submittedAt))[0];
   const awaiting = latest && (latest.status === "unexamined" || latest.status === "pending");
 
@@ -467,7 +554,7 @@ function Activation({ onActivate }: { onActivate: (code: string) => Promise<void
       </div>
       <form className="resident-code-form" onSubmit={activate}>
         <label className="resident-control">
-          Nomor obat
+          Nomor Obat
           <input
             name="treatment-code"
             value={code}
@@ -508,23 +595,116 @@ function monthName(month: string) {
     .format(calendarDate(month + "-01"));
 }
 
-export function DoseCalendar({ care, today, submitAction }: { care: CareCase; today: string; submitAction?: SubmitAction }) {
-  const openingDate = care.completedDate && care.completedDate < today ? care.completedDate : today;
+function DateVideo({ caseId, courseId, date, video, canUpload, refreshWorkspace }: {
+  caseId: number;
+  courseId: number | null;
+  date: string;
+  video?: MedicationVideo;
+  canUpload: boolean;
+  refreshWorkspace?: RefreshWorkspace;
+}) {
+  const [file, setFile] = useState<File | null>(null);
+  const [uploadedId, setUploadedId] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+  const videoId = uploadedId ?? (video?.canPlay ? video.id : null);
+
+  async function upload(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!file || busy || !canUpload) return;
+    if (file.type !== "video/mp4" || file.size > 2_000_000) {
+      setMessage("Pilih video MP4 berukuran maksimal 2 MB.");
+      return;
+    }
+    setBusy(true);
+    setMessage("");
+    try {
+      const form = new FormData();
+      form.set("caseId", String(caseId));
+      if (courseId !== null) form.set("courseId", String(courseId));
+      form.set("date", date);
+      form.set("file", file);
+      const response = await fetch("/api/medication-videos", { method: "POST", body: form });
+      const result = await response.json().catch(() => ({})) as { video?: { id: string }; error?: string };
+      if (!response.ok || !result.video) throw new Error(result.error || "Video gagal diunggah. Silakan coba lagi.");
+      setUploadedId(result.video.id);
+      await refreshWorkspace?.().catch(() => undefined);
+    } catch (caught) {
+      setMessage(errorMessage(caught));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (!video && !uploadedId && !canUpload) return null;
+
+  return (
+    <div className="resident-date-video">
+      <h3><Video size={17} aria-hidden="true" />Video minum obat</h3>
+      {video || uploadedId ? (
+        <>
+          <p role={uploadedId ? "status" : undefined}><Status tone="good">Sudah diunggah</Status></p>
+          {videoId && (
+            <video
+              aria-label={"Video minum obat " + formatDate(date)}
+              controls
+              preload="none"
+              src={"/api/medication-videos/" + encodeURIComponent(videoId)}
+              onError={() => setMessage("Video gagal diputar. Muat ulang halaman dan coba lagi.")}
+            />
+          )}
+        </>
+      ) : (
+        <form className="resident-stack" onSubmit={upload}>
+          <p>Opsional. Pilih video MP4 maksimal 2 MB.</p>
+          <label className="resident-control">
+            Pilih video
+            <input type="file" accept="video/mp4" disabled={busy} onChange={(event) => {
+              setFile(event.target.files?.[0] ?? null);
+              setMessage("");
+            }} />
+          </label>
+          <button type="submit" className="button button-secondary resident-self-start" disabled={!file || busy}>
+            {busy ? "Mengunggah…" : "Unggah video"}
+          </button>
+        </form>
+      )}
+      <Feedback message={message} error />
+    </div>
+  );
+}
+
+export function DoseCalendar({ care, today, history, submitAction, refreshWorkspace }: {
+  care: CareCase;
+  today: string;
+  history?: CourseHistory;
+  submitAction?: SubmitAction;
+  refreshWorkspace?: RefreshWorkspace;
+}) {
+  const course = history ?? care;
+  const lastDay = history?.closedAt ? localDay(new Date(history.closedAt)) : care.completedDate;
+  const lastScheduledDay = history || course.firstDoseDate ? course.endDate : null;
+  const openingDate = [today, lastDay, lastScheduledDay].filter((date): date is string => Boolean(date)).sort()[0];
   const [month, setMonth] = useState(openingDate.slice(0, 7));
   const [selected, setSelected] = useState(openingDate);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState(false);
   const { leading, days } = daysForMonth(month);
-  const recorded = new Set(care.doses.filter((dose) => dose.taken).map((dose) => dose.date));
-  const overdue = new Set(care.overdueDates);
-  const dateAllowed = (date: string) => date <= today &&
-    (!care.startDate || date >= care.startDate) &&
-    (!care.endDate || date <= care.endDate) &&
-    (!care.completedDate || date <= care.completedDate);
-  const canEditSelected = Boolean(submitAction) && dateAllowed(selected) && !care.convertedCaseId && !needsClinicFollowup(care) &&
-    (care.status === "active" || care.status === "restart");
-  const canReadSelected = dateAllowed(selected) || recorded.has(selected);
+  const recorded = new Set(course.doses.filter((dose) => dose.taken).map((dose) => dose.date));
+  const missed = new Set(course.missedDates);
+  const overdue = new Set(history ? [] : care.overdueDates);
+  const unlocked = new Set(history ? [] : care.allowedBackfillDates);
+  const videoByDate = new Map(course.videos.map((video) => [video.date, video]));
+  const firstDay = course.firstDoseDate ?? course.startDate;
+  const canRead = (date: string) => recorded.has(date) || missed.has(date) || videoByDate.has(date) || unlocked.has(date) ||
+    Boolean(firstDay && date >= firstDay && date <= today && (!lastScheduledDay || date <= lastScheduledDay) && (!lastDay || date <= lastDay));
+  const writable = Boolean(submitAction) && !history && currentCourse(care);
+  const taken = recorded.has(selected);
+  const canBackfill = writable && !taken && selected < today && unlocked.has(selected);
+  const canEditSelected = writable && ((selected === today && canRecordToday(care, today)) || canBackfill);
+  const canUpload = Boolean(refreshWorkspace) && !history && care.activated && !care.converted &&
+    !needsClinicFollowup(care) && taken && !videoByDate.has(selected) && (!care.endDate || selected <= care.endDate);
   const monthMatches = selected.startsWith(month);
 
   function selectDate(date: string) {
@@ -543,7 +723,7 @@ export function DoseCalendar({ care, today, submitAction }: { care: CareCase; to
     setError(false);
     setMessage("");
     try {
-      await submitAction("log-dose", { caseId: care.id, date: selected, taken });
+      await submitAction("log-dose", { caseId: care.id, courseId: care.courseId, date: selected, taken });
       setMessage(taken ? "Catatan minum obat disimpan." : "Catatan minum obat dibatalkan.");
     } catch (caught) {
       setError(true);
@@ -572,16 +752,20 @@ export function DoseCalendar({ care, today, submitAction }: { care: CareCase; to
           const isToday = date === today;
           const isTaken = recorded.has(date);
           const isOverdue = overdue.has(date);
+          const isMissed = missed.has(date);
+          const isUnlocked = unlocked.has(date);
           const isSelected = selected === date;
-          const scheduled = !isTaken && !isOverdue && date >= today && activeOnDate(care, date);
-          const marker = isTaken ? ", sudah diminum" : isOverdue ? ", belum tercatat" : scheduled ? ", terjadwal" : "";
-          const classes = ["resident-day", isToday ? "current" : "", isTaken ? "taken" : isOverdue ? "pending" : scheduled ? "scheduled" : ""].filter(Boolean);
+          const scheduled = !history && !isTaken && date >= today && canRecordToday(care, date) &&
+            (Boolean(care.firstDoseDate) || date === today);
+          const marker = isTaken ? ", sudah diminum" : isMissed ? ", dosis terlewat" : isUnlocked ? ", siap dicatat"
+            : isOverdue ? ", belum tercatat" : scheduled ? ", terjadwal" : "";
+          const state = isTaken ? "taken" : isUnlocked ? "ready" : isMissed || isOverdue ? "pending" : scheduled ? "scheduled" : "";
           return (
             <button
               type="button"
-              className={classes.join(" ")}
+              className={["resident-day", isToday ? "current" : "", state].filter(Boolean).join(" ")}
               key={date}
-              disabled={busy || (!dateAllowed(date) && !isTaken)}
+              disabled={busy || !canRead(date)}
               aria-label={formatDate(date, true) + marker + (isSelected ? ", tanggal dipilih" : "")}
               data-selected={isSelected}
               aria-current={isToday ? "date" : undefined}
@@ -589,7 +773,8 @@ export function DoseCalendar({ care, today, submitAction }: { care: CareCase; to
             >
               <span>{index + 1}</span>
               <span className="resident-day-symbol" aria-hidden="true">
-                {isTaken ? <Check size={12} /> : isOverdue ? <Minus size={12} /> : scheduled ? <Circle size={6} /> : null}
+                {isTaken ? <Check size={12} /> : isMissed ? <X size={12} /> : isUnlocked ? <Plus size={12} />
+                  : isOverdue ? <Minus size={12} /> : scheduled ? <Circle size={6} /> : null}
               </span>
             </button>
           );
@@ -600,27 +785,121 @@ export function DoseCalendar({ care, today, submitAction }: { care: CareCase; to
         <span><i className="resident-legend-square current" />Hari ini</span>
         <span><Circle size={8} aria-hidden="true" />Terjadwal</span>
         <span><Check size={14} aria-hidden="true" />Sudah diminum</span>
-        <span><Minus size={14} aria-hidden="true" />Belum tercatat</span>
+        <span className="resident-legend-attn"><Minus size={14} aria-hidden="true" />Belum tercatat</span>
+        {unlocked.size > 0 && <span><Plus size={14} aria-hidden="true" />Siap dicatat</span>}
+        {missed.size > 0 && <span className="resident-legend-attn"><X size={14} aria-hidden="true" />Dosis terlewat</span>}
       </div>
       <div className="resident-calendar-action">
-        {monthMatches && canReadSelected ? (
+        {monthMatches && canRead(selected) ? (
           <>
             <h3>{formatDate(selected, true)}</h3>
-            <p>{recorded.has(selected) ? "Sudah ditandai diminum." : "Belum ada catatan minum obat."}</p>
+            <p>{taken ? "Sudah ditandai diminum."
+              : missed.has(selected) ? "Petugas mengonfirmasi dosis ini terlewat."
+              : canBackfill ? "Petugas sudah memverifikasi dosis ini. Anda dapat mencatatnya sekarang."
+              : writable && overdue.has(selected) ? "Menunggu verifikasi petugas."
+              : "Belum ada catatan minum obat."}</p>
             {canEditSelected && (
               <button
                 type="button"
-                className={"button " + (recorded.has(selected) ? "button-secondary" : "button-primary")}
+                className={"button " + (taken ? "button-secondary" : "button-primary")}
                 disabled={busy}
-                onClick={() => void save(!recorded.has(selected))}
+                onClick={() => void save(!taken)}
               >
-                {busy ? "Menyimpan…" : recorded.has(selected) ? "Batalkan tanda" : "Tandai sudah minum"}
+                {busy ? "Menyimpan…" : taken ? "Batalkan tanda" : "Tandai sudah minum"}
               </button>
             )}
           </>
         ) : <p>Pilih tanggal untuk melihat catatan minum obat.</p>}
         <Feedback message={message} error={error} />
       </div>
+      {monthMatches && canRead(selected) && (
+        <DateVideo
+          key={selected}
+          caseId={care.id}
+          courseId={history?.id ?? care.courseId}
+          date={selected}
+          video={videoByDate.get(selected)}
+          canUpload={canUpload}
+          refreshWorkspace={refreshWorkspace}
+        />
+      )}
+    </section>
+  );
+}
+
+function SideEffects({ care, today, canReport, submitAction }: {
+  care: CareCase;
+  today: string;
+  canReport: boolean;
+  submitAction: SubmitAction;
+}) {
+  const [symptoms, setSymptoms] = useState("");
+  const [onsetDate, setOnsetDate] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+  const [error, setError] = useState(false);
+
+  async function report(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (busy || !canReport) return;
+    if (!symptoms.trim()) {
+      setError(true);
+      setMessage("Isi gejala yang Anda alami.");
+      return;
+    }
+    setBusy(true);
+    setError(false);
+    setMessage("");
+    try {
+      await submitAction("create-side-effect", { caseId: care.id, courseId: care.courseId, onsetDate, symptoms: symptoms.trim() });
+      setSymptoms("");
+      setOnsetDate("");
+      setMessage("Laporan efek samping dikirim.");
+    } catch (caught) {
+      setError(true);
+      setMessage(errorMessage(caught));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (!canReport && care.sideEffects.length === 0) return null;
+
+  return (
+    <section className="resident-panel" aria-labelledby="resident-side-effects">
+      <h2 id="resident-side-effects">Efek samping</h2>
+      {canReport && (
+        <details className="resident-disclosure">
+          <summary>Laporkan efek samping</summary>
+          <form className="resident-stack resident-report-form" onSubmit={report}>
+            <label className="resident-control">
+              Gejala yang dialami
+              <textarea value={symptoms} required rows={3} maxLength={2000}
+                onChange={(event) => setSymptoms(event.target.value)} />
+            </label>
+            <label className="resident-control">
+              Tanggal mulai gejala
+              <input type="date" required value={onsetDate} min={care.firstDoseDate ?? undefined} max={today}
+                onChange={(event) => setOnsetDate(event.target.value)} />
+            </label>
+            <button type="submit" className="button button-primary resident-self-start" disabled={busy}>
+              {busy ? "Mengirim…" : "Kirim laporan"}
+            </button>
+          </form>
+        </details>
+      )}
+      <Feedback message={message} error={error} />
+      {care.sideEffects.length > 0 && (
+        <ul className="resident-list">
+          {care.sideEffects.map((entry) => (
+            <li className="resident-report" key={entry.id}>
+              <div><Status tone={entry.status === "resolved" ? "good" : ""}>{reportLabels[entry.status]}</Status></div>
+              {entry.onsetDate && <p>Mulai {formatDate(entry.onsetDate)}</p>}
+              {entry.symptoms && <p className="resident-report-symptoms">{entry.symptoms}</p>}
+            </li>
+          ))}
+        </ul>
+      )}
     </section>
   );
 }
@@ -629,42 +908,53 @@ function ActiveCare({
   care,
   today,
   appointments,
+  history,
   submitAction,
+  refreshWorkspace,
 }: {
   care: CareCase;
   today: string;
   appointments: Appointment[];
+  history?: CourseHistory;
   submitAction: SubmitAction;
+  refreshWorkspace: RefreshWorkspace;
 }) {
-  const nextAppointments = appointments.filter((entry) => entry.caseId === care.id)
+  const course = history ?? care;
+  const nextAppointments = [...(history?.appointments ?? appointments.filter((entry) => entry.caseId === care.id))]
     .sort((a, b) => a.date.localeCompare(b.date) || a.time.localeCompare(b.time));
-  const finishDate = care.completedDate ?? care.endDate;
-  const followup = needsClinicFollowup(care);
-  const statusLabel = care.convertedCaseId ? "Terdaftar sebagai pasien" : followup ? "Perlu tindak lanjut" : treatmentLabels[care.status];
-  let tone = "";
-  if (care.status === "active" || care.status === "completed") tone = "good";
-  if (followup || care.status === "restart" || care.overdueDates.length > 0) tone = "attn";
+  const canReport = !history && currentCourse(care) && Boolean(care.firstDoseDate);
+  const readOnly = Boolean(history) || care.converted || care.status === "completed";
+  const statusLabel = history ? treatmentLabels[history.status] : treatmentStatus(care);
+  const firstDay = course.firstDoseDate ?? course.startDate;
+  const finishDate = (!history ? care.completedDate : null) ?? course.endDate;
+  const missed = new Set(care.missedDates);
+  const pendingCount = care.overdueDates.filter((date) => !missed.has(date)).length;
 
   return (
     <div className="resident-grid resident-care-layout">
-      <DoseCalendar care={care} today={today} submitAction={submitAction} />
+      <DoseCalendar care={care} today={today} history={history} submitAction={submitAction} refreshWorkspace={refreshWorkspace} />
       <div className="resident-stack">
         <section className="resident-panel">
           <div className="resident-section-head">
             <h2>Status pemantauan</h2>
-            <Status tone={tone}>{statusLabel}</Status>
+            <Status tone={treatmentTone(course.status)}>{statusLabel}</Status>
           </div>
-          {followup && <ContactFollowup />}
-          {!followup && care.overdueDates.length > 0 && (
+          {(history || care.converted) && <p>Periode ini dapat dilihat di riwayat.</p>}
+          {!readOnly && care.readyToComplete && <p className="resident-ready">Semua dosis tercatat. Menunggu konfirmasi petugas Puskesmas.</p>}
+          {!readOnly && pendingCount > 0 && (
             <p className="resident-alert">
-              Ada {care.overdueDates.length} hari yang belum tercatat. Periksa kalender atau hubungi petugas Puskesmas untuk tindak lanjut.
+              {pendingCount} dosis belum tercatat. Anda dapat tetap mencatat dosis hari ini. Petugas akan memverifikasi dosis sebelumnya.
             </p>
           )}
+          {!readOnly && care.missedDates.length > 0 && (
+            <p className="resident-alert">Petugas mengonfirmasi dosis terlewat. Status tetap Mengulang sampai petugas memulai periode baru.</p>
+          )}
           <dl className="resident-care-dates">
-            <div><dt>Mulai</dt><dd>{care.startDate ? formatDate(care.startDate) : "Belum ditetapkan"}</dd></div>
-            <div><dt>{care.completedDate ? "Tuntas" : "Perkiraan selesai"}</dt><dd>{finishDate ? formatDate(finishDate) : "Belum ditetapkan"}</dd></div>
+            <div><dt>{course.firstDoseDate ? "Dosis pertama" : "Jadwal mulai"}</dt><dd>{firstDay ? formatDate(firstDay) : "Belum ditetapkan"}</dd></div>
+            <div><dt>{!history && care.completedDate ? "Tuntas" : "Dosis terakhir terjadwal"}</dt><dd>{finishDate ? formatDate(finishDate) : "Belum ditetapkan"}</dd></div>
+            {history?.closedAt && <div><dt>Periode ditutup</dt><dd>{formatDate(localDay(new Date(history.closedAt)))}</dd></div>}
           </dl>
-          {care.treatmentNotes && <p>{care.treatmentNotes}</p>}
+          {course.treatmentNotes && <p>{course.treatmentNotes}</p>}
         </section>
         <section className="resident-panel">
           <h2>Jadwal kontrol</h2>
@@ -674,33 +964,60 @@ function ActiveCare({
             </ul>
           ) : <p>Belum ada kontrol yang dijadwalkan.</p>}
         </section>
+        <SideEffects care={care} today={today} canReport={canReport} submitAction={submitAction} />
       </div>
     </div>
   );
 }
 
-function ContactFollowup() {
-  return <p className="resident-alert">Hubungi petugas Puskesmas untuk menindaklanjuti hasil pemeriksaan dan mendapatkan arahan mengenai pengobatan.</p>;
+function ContactStatus({ cases }: { cases: CareCase[] }) {
+  if (cases.length === 0) return null;
+
+  return (
+    <section className="resident-panel" aria-labelledby="resident-contact-status">
+      <h2 id="resident-contact-status">Status kontak erat</h2>
+      <ul className="resident-list">
+        {cases.map((care) => (
+          <li key={care.id} className="resident-contact-status">
+            {cases.length > 1 && <p>Terdaftar {formatSubmitted(care.createdAt)}</p>}
+            <dl className="resident-care-dates">
+              <div><dt>Hasil pemeriksaan</dt><dd><Status tone={care.assessment === "negative" ? "good" : care.assessment === "positive" ? "attn" : ""}>{assessmentLabels[care.assessment]}</Status></dd></div>
+              <div><dt>Status TPT</dt><dd><Status tone={treatmentTone(care.status)}>{treatmentStatus(care)}</Status></dd></div>
+            </dl>
+            {needsClinicFollowup(care) && <p className="resident-alert">Perlu tindak lanjut. Hubungi petugas Puskesmas untuk mendapatkan arahan pengobatan.</p>}
+            {care.convertedCaseId && <a className="resident-button-text" href="/ruang?tab=treatment">Lihat terapi OAT <ChevronRight size={16} aria-hidden="true" /></a>}
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
 }
 
 function Treatment({
   kind,
   workspace,
   submitAction,
+  refreshWorkspace,
 }: {
   kind: CareCase["kind"];
   workspace: Workspace;
   submitAction: SubmitAction;
+  refreshWorkspace: RefreshWorkspace;
 }) {
-  const [selectedId, setSelectedId] = useState<number | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
   const [activationMessage, setActivationMessage] = useState("");
   const [claimOpen, setClaimOpen] = useState(false);
   const cases = workspace.cases.filter((care) => care.kind === kind);
-  const activated = cases.filter((care) => care.activated).sort((a, b) => {
-    const statusOrder = (care: CareCase) => (care.convertedCaseId || care.status === "completed" ? 1 : 0);
+  const activated = cases.filter((care) => care.activated || (care.converted && care.courseId)).sort((a, b) => {
+    const statusOrder = (care: CareCase) => (care.converted || care.status === "completed" ? 1 : 0);
     return statusOrder(a) - statusOrder(b) || b.createdAt.localeCompare(a.createdAt);
   });
-  const selected = activated.find((care) => care.id === selectedId) ?? activated[0];
+  const courses = [
+    ...activated.map((care) => ({ id: String(care.id), care, history: undefined })),
+    ...cases.flatMap((care) => care.courseHistory.map((history) => ({ id: "history-" + history.id, care, history }))),
+  ];
+  const selected = courses.find(({ id }) => id === selectedId) ?? courses[0];
+  const awaitingActivation = kind === "patient" && !activated.length ? cases[0] : undefined;
   const unactivatedFollowup = cases.some((care) => !care.activated && needsClinicFollowup(care));
 
   async function activateCourse(code: string) {
@@ -708,7 +1025,7 @@ function Treatment({
     const next = await submitAction("activate-treatment", { code, kind });
     const linked = next.cases.find((care) => care.kind === kind && care.activated && !previousIds.has(care.id));
     if (!linked) throw new Error("Nomor obat ini sudah aktif.");
-    setSelectedId(linked.id);
+    setSelectedId(String(linked.id));
     setClaimOpen(false);
     setActivationMessage("Pemantauan berhasil diaktifkan.");
   }
@@ -722,7 +1039,12 @@ function Treatment({
           : "Pantau terapi pencegahan TB (TPT) dan jadwal kontrol Anda."}</p>
       </div>
       <Feedback message={activationMessage} />
-      {unactivatedFollowup && <ContactFollowup />}
+      {kind === "contact" && <ContactStatus cases={cases} />}
+      {awaitingActivation && (
+        <section className="resident-panel" aria-label="Status pemantauan">
+          <div className="resident-section-head"><h2>Terapi OAT</h2><Status>{treatmentStatus(awaitingActivation)}</Status></div>
+        </section>
+      )}
       {selected || unactivatedFollowup ? (
         <div className="resident-activation-tools">
           <button
@@ -743,24 +1065,35 @@ function Treatment({
           </div>
         </div>
       ) : <Activation onActivate={activateCourse} />}
-      {activated.length > 1 && selected && (
+      {courses.length > 1 && selected && (
         <label className="resident-control resident-course-picker">
           Periode pengobatan
-          <select value={selected.id} onChange={(event) => setSelectedId(Number(event.target.value))}>
-            {activated.map((care) => (
-              <option key={care.id} value={care.id}>
-                {care.startDate ? formatDate(care.startDate) : "Periode " + care.id} ({treatmentLabels[care.status]})
-              </option>
-            ))}
+          <select value={selected.id} onChange={(event) => setSelectedId(event.target.value)}>
+            {courses.map(({ id, care, history }) => {
+              const course = history ?? care;
+              const firstDay = course.firstDoseDate ?? course.startDate;
+              const label = (history || care.converted ? "Riwayat · " : "") + (firstDay ? formatDate(firstDay) : "Periode " + care.id);
+              return <option key={id} value={id}>{label} ({history ? treatmentLabels[history.status] : treatmentStatus(care)})</option>;
+            })}
           </select>
         </label>
       )}
-      {selected && <ActiveCare key={selected.id} care={selected} today={workspace.today} appointments={workspace.appointments} submitAction={submitAction} />}
+      {selected && (
+        <ActiveCare
+          key={selected.history ? selected.id : selected.id + "-" + selected.care.courseId}
+          care={selected.care}
+          history={selected.history}
+          today={workspace.today}
+          appointments={workspace.appointments}
+          submitAction={submitAction}
+          refreshWorkspace={refreshWorkspace}
+        />
+      )}
     </div>
   );
 }
 
-export function ResidentWorkspace({ active, workspace, submitAction, navigate, screeningDraft, onScreeningSent }: ResidentProps) {
+export function ResidentWorkspace({ active, workspace, submitAction, refreshWorkspace, navigate, screeningDraft, onScreeningSent }: ResidentProps) {
   return (
     <div className="resident">
       {active === "overview" && <Overview workspace={workspace} navigate={navigate} submitAction={submitAction} />}
@@ -776,8 +1109,8 @@ export function ResidentWorkspace({ active, workspace, submitAction, navigate, s
           </div>
         </>
       )}
-      {active === "treatment" && <Treatment key="patient" kind="patient" workspace={workspace} submitAction={submitAction} />}
-      {active === "contacts" && <Treatment key="contact" kind="contact" workspace={workspace} submitAction={submitAction} />}
+      {active === "treatment" && <Treatment key="patient" kind="patient" workspace={workspace} submitAction={submitAction} refreshWorkspace={refreshWorkspace} />}
+      {active === "contacts" && <Treatment key="contact" kind="contact" workspace={workspace} submitAction={submitAction} refreshWorkspace={refreshWorkspace} />}
     </div>
   );
 }

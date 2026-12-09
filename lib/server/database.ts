@@ -1,9 +1,10 @@
 import { mkdirSync } from "node:fs";
 import path from "node:path";
-import { localDay, offsetDays, questions, villages } from "./calendar";
+import { legacyQuestions, localDay, offsetDays, villages } from "./calendar";
 import type { Role } from "./contracts";
 import { passwordHash } from "./credentials";
 import { openLocalDatabase, openRemoteDatabase, type Connection, type Database } from "./database-driver";
+import { migrateDatabase } from "./migrations";
 
 export const demoEnabled = process.env.TB_DEMO_MODE !== "0";
 const databaseMode = demoEnabled ? "demo" : "pilot";
@@ -163,6 +164,7 @@ async function initialize(db: Database) {
   await db.prepare("INSERT OR IGNORE INTO metadata (key, value) VALUES ('mode', ?)").run(databaseMode);
   if (demoEnabled) await initializeDemo(db);
   else await initializePilot(db);
+  await migrateDatabase(db);
 }
 
 export const demoEmail: Record<Role, string> = {
@@ -196,7 +198,7 @@ async function initializeDemo(db: Database) {
   const now = new Date().toISOString();
   const today = localDay();
   const createScreening = db.prepare("INSERT INTO screenings (user_id,status,answers,submitted_at) VALUES (?,?,?,?)");
-  const sample = (positiveAnswers: string[]) => JSON.stringify(Object.fromEntries(questions.map(({ id }) => [id, positiveAnswers.includes(id)])));
+  const sample = (positiveAnswers: string[]) => JSON.stringify(Object.fromEntries(legacyQuestions.map(({ id }) => [id, positiveAnswers.includes(id)])));
   await createScreening.run(tri, "unexamined", sample(["cough", "fatigue"]), now);
   await createScreening.run(adit, "pending", sample(["fever", "sweats"]), now);
   await createScreening.run(rina, "positive", sample(["cough", "weight"]), now);
@@ -206,11 +208,10 @@ async function initializeDemo(db: Database) {
     SELECT id,?,name,nik,gender,phone,address,village_id,email,?,?,?,?,?,?,?,? FROM users WHERE id = ?
   `);
   const start = offsetDays(today, -6);
-  const end = offsetDays(today, 24);
-  const patient = Number((await createCase.run("patient", "active", "positive", "12688888", start, end, start, null, now, resident)).lastInsertRowid);
+  const patient = Number((await createCase.run("patient", "active", "positive", "12688888", start, offsetDays(start, 179), start, null, now, resident)).lastInsertRowid);
   const source = Number((await createCase.run("patient", "pending", "positive", null, null, null, null, null, now, adit)).lastInsertRowid);
-  const contact = Number((await createCase.run("contact", "pending", "negative", "1265555", today, offsetDays(today, 20), null, source, now, resident)).lastInsertRowid);
-  const budiCase = Number((await createCase.run("contact", "active", "negative", "1265556", start, end, start, patient, now, budi)).lastInsertRowid);
+  const contact = Number((await createCase.run("contact", "pending", "negative", "1265555", today, offsetDays(today, 89), null, source, now, resident)).lastInsertRowid);
+  const budiCase = Number((await createCase.run("contact", "active", "negative", "1265556", start, offsetDays(start, 89), start, patient, now, budi)).lastInsertRowid);
   const createDose = db.prepare("INSERT INTO doses (case_id,date) VALUES (?,?)");
   for (const days of [-6, -5, -4, -2, -1]) await createDose.run(patient, offsetDays(today, days));
   for (const days of [-6, -5, -4, -3, -2, -1]) await createDose.run(budiCase, offsetDays(today, days));
@@ -228,7 +229,7 @@ async function initializePilot(db: Database) {
     const password = process.env[`${prefix}_PASSWORD`];
     if (!email && !password) continue;
     const name = process.env[`${prefix}_NAME`]?.trim() || (role === "staff" ? "Petugas Puskesmas" : "Kader Puskesmas");
-    const villageId = role === "kader" ? process.env.TB_KADER_VILLAGE ?? villages[0].id : "";
+    const villageId = role === "kader" ? process.env.TB_KADER_VILLAGE ?? "kesamben-wetan" : "";
     if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !password || password.length < 12 || password.length > 120 || (role === "kader" && !villages.some((village) => village.id === villageId))) {
       throw new Error(`Invalid pilot bootstrap configuration for ${prefix}.`);
     }

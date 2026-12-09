@@ -1,5 +1,5 @@
 import { randomInt, randomUUID } from "node:crypto";
-import { expect, test, type APIRequestContext } from "@playwright/test";
+import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import type { Workspace } from "../lib/server/contracts";
 
 function newResident() {
@@ -9,6 +9,7 @@ function newResident() {
     nik: "0000000" + suffix,
     phone: "0800" + suffix,
     gender: "Perempuan",
+    dateOfBirth: "1995-08-14",
     villageId: "kesamben-wetan",
     address: "Dusun Pengujian",
     email: "warga-" + randomUUID() + "@example.test",
@@ -46,6 +47,33 @@ function calendarLabel(date: string) {
   }).format(new Date(date + "T00:00:00Z"));
 }
 
+async function signInDemoResident(page: Page) {
+  await page.goto("/masuk");
+  await page.getByRole("link", { name: "Warga", exact: true }).click();
+  await page.getByRole("button", { name: "Coba dengan akun contoh", exact: true }).click();
+  await expect(page.getByRole("heading", { name: /^Dewi/ })).toBeVisible();
+}
+
+test("a guest must describe every Ya answer before continuing the screening", async ({ page }) => {
+  await page.goto("/masuk?tujuan=screening");
+  await page.getByRole("radio", { name: "Ya", exact: true }).check();
+  await page.getByRole("button", { name: "Lanjut", exact: true }).click();
+
+  const detail = page.getByRole("textbox", { name: /^Keterangan/ });
+  const missing = page.getByText("Isi keterangan untuk jawaban Ya.", { exact: true });
+  await expect(detail).toHaveAttribute("aria-invalid", "true");
+  await expect(missing).toBeVisible();
+  await detail.fill("  ");
+  await page.getByRole("button", { name: "Lanjut", exact: true }).click();
+  await expect(missing).toBeVisible();
+
+  await detail.fill("Contoh keterangan untuk pengujian.");
+  await page.getByRole("button", { name: "Lanjut", exact: true }).click();
+  await expect(page.getByText("Pertanyaan 2 dari 9", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Kembali", exact: true }).click();
+  await expect(detail).toHaveValue("Contoh keterangan untuk pengujian.");
+});
+
 test("a visitor can read the education page, register, submit screening and see staff review", async ({ page, playwright, baseURL }) => {
   const resident = newResident();
   await page.goto("/kenali-tb");
@@ -56,12 +84,16 @@ test("a visitor can read the education page, register, submit screening and see 
 
   await page.getByRole("link", { name: "Mulai skrining", exact: true }).click();
   await expect(page).toHaveURL(/\/masuk\?tujuan=screening$/);
+  await page.getByRole("radio", { name: "Ya", exact: true }).check();
+  const answerDetail = "Contoh keterangan dari skrining tamu.";
+  await page.getByRole("textbox", { name: /^Keterangan/ }).fill(answerDetail);
   await page.locator(".guest-signin").getByRole("button", { name: "Masuk", exact: true }).click();
   await page.getByRole("link", { name: "Daftar akun" }).click();
   await page.getByLabel("Nama lengkap").fill(resident.name);
   await page.getByLabel("NIK", { exact: true }).fill(resident.nik);
   await page.getByLabel("Nomor HP").fill(resident.phone);
   await page.getByLabel("Jenis kelamin").selectOption(resident.gender);
+  await page.getByLabel("Tanggal lahir").fill(resident.dateOfBirth);
   await page.getByRole("combobox", { name: "Desa", exact: true }).selectOption(resident.villageId);
   await page.getByLabel("Alamat").fill(resident.address);
   await page.getByLabel("Berat badan (kg)").fill("60.5");
@@ -77,30 +109,33 @@ test("a visitor can read the education page, register, submit screening and see 
 
   const initial = await readWorkspace(page.request);
   expect(initial.user?.email).toBe(resident.email);
+  expect(initial.user?.dateOfBirth).toBe(resident.dateOfBirth);
   expect(initial.user?.weight).toBe(60.5);
   expect(initial.user?.height).toBe(163);
   await page.getByRole("button", { name: "Lanjut", exact: true }).click();
   await expect(page.getByRole("main").getByRole("alert")).toHaveText("Pilih Ya atau Tidak untuk melanjutkan.");
-  for (const [index, question] of initial.questions.entries()) {
+  await page.getByRole("button", { name: "Kembali", exact: true }).click();
+  await expect(page.getByRole("radio", { name: "Ya", exact: true })).toBeChecked();
+  await expect(page.getByRole("textbox", { name: /^Keterangan/ })).toHaveValue(answerDetail);
+  await page.getByRole("button", { name: "Lanjut", exact: true }).click();
+  for (const question of initial.questions.slice(1)) {
     await expect(page.getByText(question.text, { exact: true })).toBeVisible();
-    await page.getByRole("radio", { name: index === 0 ? "Ya" : "Tidak", exact: true }).check();
+    await page.getByRole("radio", { name: "Tidak", exact: true }).check();
     await page.getByRole("button", { name: "Lanjut", exact: true }).click();
-    if (index === 0) {
-      await page.getByRole("button", { name: "Kembali", exact: true }).click();
-      await expect(page.getByRole("radio", { name: "Ya", exact: true })).toBeChecked();
-      await page.getByRole("button", { name: "Lanjut", exact: true }).click();
-    }
   }
   await page.getByRole("button", { name: "Kirim skrining" }).click();
   await expect(page.getByRole("main").getByRole("alert")).toHaveText("Berikan persetujuan untuk mengirim jawaban.");
   await page.getByRole("checkbox", { name: /Saya setuju/ }).check();
   await page.getByRole("button", { name: "Kirim skrining" }).click();
   await expect(page.getByRole("heading", { name: "Skrining berhasil dikirim" })).toBeVisible();
-  await expect(page.getByText("Belum diperiksa", { exact: true })).toBeVisible();
+  await expect(page.getByText("Menunggu", { exact: true })).toBeVisible();
+  await page.getByText("Lihat jawaban", { exact: true }).click();
+  await expect(page.getByText(answerDetail, { exact: true })).toBeVisible();
 
   const submitted = await readWorkspace(page.request);
   expect(submitted.screenings).toHaveLength(1);
   expect(submitted.screenings[0].answers).toEqual(Object.fromEntries(initial.questions.map(({ id }, index) => [id, index === 0])));
+  expect(submitted.screenings[0].details).toEqual({ [initial.questions[0].id]: answerDetail });
   const staff = await playwright.request.newContext({ baseURL });
   try {
     await action(staff, "demo", { role: "staff" });
@@ -115,6 +150,7 @@ test("a visitor can read the education page, register, submit screening and see 
   await expect(page).toHaveURL(/\/$/);
 
   await page.goto("/masuk");
+  await page.getByRole("link", { name: "Warga", exact: true }).click();
   await page.getByLabel("Email", { exact: true }).fill(resident.email);
   await page.getByLabel("Kata sandi", { exact: true }).fill(resident.password);
   await page.getByRole("button", { name: "Masuk", exact: true }).click();
@@ -124,14 +160,15 @@ test("a visitor can read the education page, register, submit screening and see 
   await expect(page.getByRole("region", { name: "Obat hari ini" })).toHaveCount(0);
 });
 
-test("a resident can activate and renew preventive treatment, manage doses, and read reminders", async ({ page, playwright, baseURL }) => {
+test("linked contacts see separate statuses, can record treatment, and keep TPT history after conversion", async ({ page, playwright, baseURL }) => {
   const resident = newResident();
   const workspace = await action(page.request, "register", resident);
   const code = "999" + String(randomInt(1_000_000_000)).padStart(9, "0");
-  const today = workspace.today;
+  const { today } = workspace;
   const yesterday = offsetDay(today, -1);
   const tomorrow = offsetDay(today, 1);
   const staff = await playwright.request.newContext({ baseURL });
+
   try {
     await action(staff, "demo", { role: "staff" });
     const enrolled = await action(staff, "create-contact", {
@@ -139,131 +176,121 @@ test("a resident can activate and renew preventive treatment, manage doses, and 
       gender: resident.gender, villageId: resident.villageId, address: resident.address,
     });
     const record = enrolled.cases.find((care) => care.person.nik === resident.nik && care.kind === "contact");
-    expect(record).toBeDefined();
-    await action(staff, "configure-treatment", { caseId: record!.id, code, startDate: yesterday, endDate: offsetDay(today, 14) });
-    const booked = await action(staff, "create-appointment", { caseId: record!.id, date: tomorrow, time: "08:30", notes: "Lokasi: Ruang TPT\nKontrol TPT QA" });
-    const appointmentId = booked.appointments.find((entry) => entry.caseId === record!.id)!.id;
+    if (!record) throw new Error("Contact was not created");
+    expect((await readWorkspace(page.request)).cases).toHaveLength(0);
+    const caseId = record.id;
+    await action(staff, "link-contact", { caseId });
+
+    await page.goto("/ruang?tab=contacts");
+    await expect(page.getByRole("heading", { name: "Kontak erat TB" })).toBeVisible();
+    const contactStatus = page.getByRole("region", { name: "Status kontak erat", exact: true });
+    await expect(contactStatus.getByText("Hasil pemeriksaan", { exact: true })).toBeVisible();
+    await expect(contactStatus.getByText("Menunggu pemeriksaan", { exact: true })).toBeVisible();
+    await expect(contactStatus.getByText("Status TPT", { exact: true })).toBeVisible();
+    await expect(contactStatus.getByText("Belum dimulai", { exact: true })).toBeVisible();
+    await expect(page.getByRole("region", { name: "Kalender minum obat" })).toHaveCount(0);
+
+    await action(staff, "update-contact", { caseId, assessment: "negative" });
+    const treatmentNote = "Catatan periode TPT untuk pengujian";
+    await action(staff, "configure-treatment", { caseId, code, startDate: yesterday, notes: treatmentNote });
+    const booked = await action(staff, "create-appointment", { caseId, date: tomorrow, time: "08:30", notes: "Lokasi: Ruang TPT\nKontrol TPT QA" });
+    const appointmentId = booked.appointments.find((entry) => entry.caseId === caseId)!.id;
     await action(staff, "update-appointment", { appointmentId, status: "scheduled", time: "09:15" });
+
+    await page.reload();
+    await expect(contactStatus.getByText("Hasil negatif", { exact: true })).toBeVisible();
+    await expect(contactStatus.getByText("Menunggu aktivasi", { exact: true })).toBeVisible();
+    const codeInput = page.getByLabel("Nomor Obat", { exact: true });
+    const activate = page.getByRole("button", { name: "Aktifkan", exact: true });
+    await codeInput.fill("000000000000");
+    await activate.click();
+    await expect(page.getByRole("alert").filter({ hasText: /Nomor obat tidak cocok/ })).toBeVisible();
+    await codeInput.fill(code);
+    await activate.click();
+    await expect(page.getByText("Pemantauan berhasil diaktifkan.", { exact: true })).toBeVisible();
+    await expect(contactStatus.getByText("Menunggu dosis pertama", { exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Unggah video", exact: true })).toHaveCount(0);
+    await expect(page.getByText("Kontrol TPT QA", { exact: true })).toBeVisible();
+    await expect(page.getByText("Pukul 09.15 WIB", { exact: true })).toBeVisible();
+    await expect(page.getByText("Ruang TPT", { exact: true })).toBeVisible();
+    await expect(page.getByText("Dijadwalkan ulang", { exact: true })).toBeVisible();
+
+    await page.goto("/ruang");
+    const reminders = page.getByRole("region", { name: "Pengingat", exact: true });
+    const readChange = reminders.getByRole("button", { name: /^Tandai dibaca: Jadwal kontrol diubah/ });
+    await expect(readChange).toBeVisible();
+    await readChange.click();
+    await expect(readChange).toHaveCount(0);
+
+    const logToday = page.getByRole("button", { name: "Catat minum obat" });
+    await logToday.click();
+    await expect(page.getByText("Sudah dicatat hari ini", { exact: true })).toBeVisible();
+    await page.reload();
+    await expect(readChange).toHaveCount(0);
+    await expect(reminders.getByRole("heading", { name: "Pengingat minum obat", exact: true })).toHaveCount(0);
+    await expect(logToday).toHaveCount(0);
+
+    await page.goto("/ruang?tab=contacts");
+    await expect(contactStatus.getByText("On treatment", { exact: true })).toBeVisible();
+    const calendar = page.getByRole("region", { name: "Kalender minum obat" });
+    const monthShift = tomorrow.slice(0, 7) !== today.slice(0, 7);
+    if (monthShift) await calendar.getByRole("button", { name: "Bulan berikutnya" }).click();
+    await expect(calendar.getByRole("button", { name: calendarLabel(tomorrow) + ", terjadwal", exact: true })).toBeDisabled();
+    if (monthShift) await calendar.getByRole("button", { name: "Bulan sebelumnya" }).click();
+    await expect(calendar.getByText("Sudah ditandai diminum.")).toBeVisible();
+
+    await calendar.getByLabel("Pilih video", { exact: true }).setInputFiles({
+      name: "video-tidak-valid.mp4", mimeType: "video/mp4", buffer: Buffer.from("invalid test video"),
+    });
+    await calendar.getByRole("button", { name: "Unggah video", exact: true }).click();
+    await expect(calendar.getByRole("alert")).toHaveText("File MP4 tidak berisi video yang valid.");
+    await expect(calendar.getByText("Sudah ditandai diminum.")).toBeVisible();
+    expect((await readWorkspace(page.request)).cases.find(({ id }) => id === caseId)?.doses).toEqual([{ date: today, taken: true }]);
+
+    await calendar.getByRole("button", { name: "Batalkan tanda", exact: true }).click();
+    await expect(calendar.getByText("Catatan minum obat dibatalkan.")).toBeVisible();
+    await calendar.getByRole("button", { name: "Tandai sudah minum", exact: true }).click();
+    await expect(calendar.getByText("Catatan minum obat disimpan.")).toBeVisible();
+    const persisted = (await readWorkspace(page.request)).cases.find(({ id }) => id === caseId);
+    expect(persisted).toMatchObject({ firstDoseDate: today, endDate: offsetDay(today, 89) });
+
+    const report = page.getByRole("region", { name: "Efek samping", exact: true });
+    await report.getByText("Laporkan efek samping", { exact: true }).click();
+    const symptoms = "Gejala contoh untuk pengujian laporan.";
+    await report.getByLabel("Gejala yang dialami", { exact: true }).fill(symptoms);
+    await report.getByLabel("Tanggal mulai gejala", { exact: true }).fill(today);
+    await report.getByRole("button", { name: "Kirim laporan", exact: true }).click();
+    await expect(report.getByText(symptoms, { exact: true })).toBeVisible();
+    await expect(report.getByText("Menunggu tindak lanjut", { exact: true })).toBeVisible();
+
+    const storedReport = (await readWorkspace(page.request)).cases.find(({ id }) => id === caseId)?.sideEffects[0];
+    if (!storedReport) throw new Error("Side-effect report was not stored");
+    await action(staff, "review-side-effect", { reportId: storedReport.id, status: "resolved", notes: "Catatan internal pengujian" });
+    await action(staff, "update-contact", { caseId, assessment: "positive" });
+    await action(staff, "convert-contact", { caseId });
+
+    await page.reload();
+    await expect(contactStatus.getByText("Hasil positif", { exact: true })).toBeVisible();
+    await expect(calendar.getByText("Sudah ditandai diminum.")).toBeVisible();
+    await expect(calendar.getByRole("button", { name: "Batalkan tanda", exact: true })).toHaveCount(0);
+    await expect(calendar.getByRole("button", { name: "Unggah video", exact: true })).toHaveCount(0);
+    await expect(page.getByText(treatmentNote, { exact: true })).toBeVisible();
+    await expect(report.getByText("Selesai ditindaklanjuti", { exact: true })).toBeVisible();
+    await expect(report.getByText("Catatan internal pengujian", { exact: true })).toHaveCount(0);
+    await contactStatus.getByRole("link", { name: "Lihat terapi OAT" }).click();
+    await expect(page.getByRole("heading", { name: "Pemantauan obat TB" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Terapi OAT" })).toBeVisible();
   } finally {
     await staff.dispose();
   }
-
-  await page.goto("/ruang?tab=contacts");
-  await expect(page.getByRole("heading", { name: "Kontak erat TB" })).toBeVisible();
-  await page.getByLabel("Nomor obat", { exact: true }).fill("000000000000");
-  await page.getByRole("button", { name: "Aktifkan", exact: true }).click();
-  await expect(page.getByRole("alert").filter({ hasText: /Nomor obat tidak cocok/ })).toBeVisible();
-  await page.getByLabel("Nomor obat", { exact: true }).fill(code);
-  await page.getByRole("button", { name: "Aktifkan", exact: true }).click();
-  await expect(page.getByRole("status")).toContainText("Pemantauan berhasil diaktifkan.");
-  await expect(page.getByText("Kontrol TPT QA", { exact: true })).toBeVisible();
-  await expect(page.getByText("Pukul 09.15 WIB", { exact: true })).toBeVisible();
-  await expect(page.getByText("Ruang TPT", { exact: true })).toBeVisible();
-  await expect(page.getByText("Dijadwalkan ulang", { exact: true })).toBeVisible();
-
-  await page.goto("/ruang");
-  const dose = page.getByRole("button", { name: "Tandai dibaca: Pengingat minum obat", exact: true });
-  await expect(dose).toBeVisible();
-  await dose.click();
-  await expect(dose).toHaveCount(0);
-  await page.reload();
-  await expect(page.getByRole("heading", { name: "Pengingat minum obat", exact: true })).toBeVisible();
-  await expect(dose).toHaveCount(0);
-  await expect(page.getByRole("heading", { name: "Jadwal kontrol Anda", exact: true })).toBeVisible();
-  await expect(page.getByRole("region", { name: "Pengingat", exact: true }).locator("time")).toHaveAttribute("datetime", tomorrow);
-
-  const logToday = page.getByRole("button", { name: "Catat minum obat" });
-  await logToday.click();
-  await expect(page.getByText("Sudah dicatat hari ini", { exact: true })).toBeVisible();
-  await page.reload();
-  await expect(logToday).toHaveCount(0);
-  await page.goto("/ruang?tab=contacts");
-  const calendar = page.getByRole("region", { name: "Kalender minum obat" });
-  const monthShift = tomorrow.slice(0, 7) !== today.slice(0, 7);
-  if (monthShift) await calendar.getByRole("button", { name: "Bulan berikutnya" }).click();
-  await expect(calendar.getByRole("button", { name: calendarLabel(tomorrow) + ", terjadwal", exact: true })).toBeDisabled();
-  if (monthShift) await calendar.getByRole("button", { name: "Bulan sebelumnya" }).click();
-
-  await expect(calendar.getByText("Sudah ditandai diminum.")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Batalkan tanda" })).toBeVisible();
-  await page.getByRole("button", { name: "Batalkan tanda" }).click();
-  await expect(page.getByText("Catatan minum obat dibatalkan.")).toBeVisible();
-
-  if (yesterday.slice(0, 7) !== today.slice(0, 7)) await calendar.getByRole("button", { name: "Bulan sebelumnya" }).click();
-  await calendar.getByRole("button", { name: calendarLabel(yesterday), exact: true }).click();
-  await page.getByRole("button", { name: "Tandai sudah minum" }).click();
-  await expect(calendar.getByRole("button", { name: calendarLabel(yesterday) + ", sudah diminum, tanggal dipilih", exact: true })).toBeVisible();
-  const persisted = await readWorkspace(page.request);
-  const contact = persisted.cases.find((care) => care.kind === "contact");
-  expect(contact?.doses).toEqual([{ date: yesterday, taken: true }]);
-  if (!contact) throw new Error("Missing first preventive treatment course");
-
-  const nextCode = "998" + String(randomInt(1_000_000_000)).padStart(9, "0");
-  const renewalStaff = await playwright.request.newContext({ baseURL });
-  let nextCaseId: number;
-  try {
-    await action(renewalStaff, "demo", { role: "staff" });
-    await action(renewalStaff, "update-treatment", { caseId: contact.id, status: "completed" });
-    const renewed = await action(renewalStaff, "create-contact", {
-      name: resident.name, nik: resident.nik, phone: resident.phone,
-      gender: resident.gender, villageId: resident.villageId, address: resident.address,
-    });
-    const unlinked = renewed.cases.find((care) => care.person.nik === resident.nik && care.id !== contact.id);
-    if (!unlinked) throw new Error("Missing second preventive treatment course");
-    nextCaseId = unlinked.id;
-    await action(renewalStaff, "configure-treatment", {
-      caseId: nextCaseId, code: nextCode, startDate: today, endDate: offsetDay(today, 30),
-    });
-  } finally {
-    await renewalStaff.dispose();
-  }
-
-  expect((await readWorkspace(page.request)).cases.map(({ id }) => id)).toEqual([contact.id]);
-  await page.goto("/ruang");
-  const nextAppointment = page.getByRole("heading", { name: "Kontrol berikutnya", exact: true });
-  await expect(nextAppointment.locator("..").getByText("Kontrol TPT QA", { exact: true })).toBeVisible();
-
-  await page.goto("/ruang?tab=contacts");
-  const activateAnother = page.getByRole("button", { name: "Aktifkan nomor obat lain" });
-  await expect(activateAnother).toHaveAttribute("aria-expanded", "false");
-  await expect(page.getByLabel("Nomor obat", { exact: true })).toHaveCount(0);
-  await activateAnother.click();
-  await page.getByLabel("Nomor obat", { exact: true }).fill(nextCode);
-  await page.getByRole("button", { name: "Aktifkan", exact: true }).click();
-  await expect(page.getByRole("status")).toContainText("Pemantauan berhasil diaktifkan.");
-
-  const course = page.getByRole("combobox", { name: "Periode pengobatan", exact: true });
-  await expect(course).toHaveValue(String(nextCaseId));
-  await expect(activateAnother).toHaveAttribute("aria-expanded", "false");
-  await expect(page.getByLabel("Nomor obat", { exact: true })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Tandai sudah minum" })).toBeVisible();
-  await course.selectOption(String(contact.id));
-  await expect(page.getByRole("button", { name: "Tandai sudah minum" })).toHaveCount(0);
-
-  const assessmentStaff = await playwright.request.newContext({ baseURL });
-  try {
-    await action(assessmentStaff, "demo", { role: "staff" });
-    await action(assessmentStaff, "update-contact", { caseId: nextCaseId, assessment: "positive" });
-  } finally {
-    await assessmentStaff.dispose();
-  }
-
-  await page.reload();
-  await course.selectOption(String(nextCaseId));
-  await expect(page.getByText("Perlu tindak lanjut", { exact: true })).toBeVisible();
-  await expect(calendar).toBeVisible();
-  await expect(page.getByRole("button", { name: "Tandai sudah minum" })).toHaveCount(0);
 });
-
 test("the demo resident can access the workspace and open the active TB medication calendar", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto("/masuk");
-  await page.getByRole("button", { name: "Warga", exact: true }).click();
-  await expect(page.getByRole("heading", { name: /^Dewi/ })).toBeVisible();
+  await signInDemoResident(page);
   await page.getByRole("navigation", { name: "Layanan warga" }).getByRole("link", { name: "Obat", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Pemantauan obat TB", exact: true })).toBeVisible();
   await expect(page.getByRole("region", { name: "Kalender minum obat" })).toBeVisible();
-  await expect(page.getByText("Sedang berjalan", { exact: true })).toBeVisible();
+  await expect(page.getByText("Mengulang", { exact: true })).toBeVisible();
   for (const width of [320, 390, 768, 1280]) {
     await page.setViewportSize({ width, height: 800 });
     const calendar = page.getByRole("region", { name: "Kalender minum obat" });
@@ -280,9 +307,7 @@ test("the demo resident can access the workspace and open the active TB medicati
 });
 
 test("reminders and screening keep content inside their card edges", async ({ page }) => {
-  await page.goto("/masuk");
-  await page.getByRole("button", { name: "Warga", exact: true }).click();
-  await expect(page.getByRole("heading", { name: /^Dewi/ })).toBeVisible();
+  await signInDemoResident(page);
 
   for (const tab of ["overview", "screening"]) {
     await page.goto("/ruang?tab=" + tab);

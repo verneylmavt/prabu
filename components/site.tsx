@@ -1,11 +1,19 @@
-import { ArrowUpRight, HeartPulse, LogIn } from "lucide-react";
+import { ArrowUpRight, LogIn } from "lucide-react";
+import Image from "next/image";
 import Link from "next/link";
+import prabuMark from "@/app/icon.svg";
+
+const partners = [
+  { logo: "/branding/fk-wm.webp", name: "Fakultas Kedokteran Universitas Katolik Widya Mandala", width: 126, height: 160 },
+  { logo: "/branding/wm.webp", name: "Universitas Katolik Widya Mandala", width: 141, height: 160 },
+  { logo: "/branding/puskesmas-driyorejo.webp", name: "Puskesmas Driyorejo Gresik", width: 163, height: 160 },
+];
 
 export function Wordmark({ workspace = false }: { workspace?: boolean }) {
   return (
-    <Link className="wordmark" href={workspace ? "/ruang" : "/"} aria-label="Beranda PRABU">
-      <span className="brand-icon"><HeartPulse aria-hidden="true" size={22} strokeWidth={2.15} /></span>
-      <span>PRABU</span>
+    <Link className="wordmark" href={workspace ? "/ruang" : "/"} aria-label="Beranda PRABU TB">
+      <Image src={prabuMark} width={34} height={34} alt="" loading="eager" />
+      <span>PRABU TB</span>
     </Link>
   );
 }
@@ -37,10 +45,19 @@ export function PublicFooter() {
         </div>
         <nav aria-label="Tautan informasi">
           <Link href="/kenali-tb">Kenali TB</Link>
+          <Link href="/kenali-tb#tanya-jawab">Tanya jawab</Link>
           <a href="https://www.google.com/maps/search/?api=1&query=Puskesmas+Driyorejo+Gresik" target="_blank" rel="noreferrer">
             Lokasi Puskesmas <ArrowUpRight size={15} aria-hidden="true" />
           </a>
         </nav>
+        <div className="footer-partnership">
+          <p>Hasil pengembangan tim PRABU TB, sebuah kolaborasi Fakultas Kedokteran Universitas Katolik Widya Mandala dengan Puskesmas Driyorejo Gresik</p>
+          <ul className="footer-partners" aria-label="Mitra PRABU TB">
+            {partners.map(({ logo, name, width, height }) => (
+              <li key={logo}><Image src={logo} alt={name} width={width} height={height} unoptimized /></li>
+            ))}
+          </ul>
+        </div>
       </div>
     </footer>
   );

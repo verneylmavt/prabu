@@ -1,9 +1,10 @@
 import type { Database } from "./database-driver";
-import { readAppointmentNotes } from "../appointment-notes";
-import { localDay, offsetDays, questions, villages } from "./calendar";
-import type { Appointment, CareCase, Followup, Person, Reminder, Screening, User, Workspace } from "./contracts";
+import { legacyQuestions, localDay, offsetDays, questions, villages } from "./calendar";
+import type { Appointment, CareCase, CourseHistory, Followup, MedicationVideo, Person, Screening, SideEffectReport, User, Workspace } from "./contracts";
 import { demoEnabled } from "./database";
 import { sessionHash } from "./credentials";
+import { recoveryEnabled } from "./recovery";
+import { upcomingCareReminders } from "./reminders";
 
 export const personFields = (table: string) =>
   `${table}.name, ${table}.nik, ${table}.gender, ${table}.phone, ${table}.address, ${table}.village_id AS villageId, ${table}.email`;
@@ -16,7 +17,7 @@ function toPerson(row: Person): Person {
 export async function sessionUser(db: Database, token?: string): Promise<User | null> {
   if (!token) return null;
   return (await db.prepare(`
-    SELECT u.id,u.role,u.weight,u.height,${personFields("u")}
+    SELECT u.id,u.role,u.weight,u.height,u.date_of_birth AS dateOfBirth,${personFields("u")}
     FROM sessions s JOIN users u ON u.id = s.user_id
     WHERE s.token_hash = ? AND s.expires_at > ?
   `).get(sessionHash(token), Date.now()) as unknown as User | undefined) ?? null;
@@ -24,139 +25,181 @@ export async function sessionUser(db: Database, token?: string): Promise<User | 
 
 function recordScope(user: User, owner: string, village: string): [string, ...Array<string | number>] {
   switch (user.role) {
-    case "resident":
-      return [`AND ${owner} = ?`, user.id];
-    case "kader":
-      return [`AND ${village} = ?`, user.villageId];
-    case "staff":
-      return [""];
+    case "resident": return [`AND ${owner} = ?`, user.id];
+    case "kader": return [`AND ${village} = ?`, user.villageId];
+    case "staff": return [""];
   }
 }
 
-type ScreeningRow = Omit<Screening, "person" | "answers"> & Person & { answers: string };
-type CaseRow = Omit<CareCase, "person" | "hasCode" | "activated" | "doses" | "overdueDates" | "followups"> & Person & {
-  activatedOn: string | null;
-};
+type ScreeningRow = Pick<Screening, "id" | "status" | "submittedAt" | "notes" | "convertedCaseId" | "questionnaireVersion">
+  & Person & { answers: string; details: string };
 
-async function listScreenings(db: Database, user: User) {
+type CaseRow = Pick<CareCase, "id" | "kind" | "status" | "assessment" | "notes" | "sourceCaseId" | "convertedCaseId" | "code" | "createdAt">
+  & Person & { convertedAt: string | null; userId: number | null };
+
+type CourseRow = Pick<CourseHistory, "id" | "startDate" | "endDate" | "firstDoseDate" | "status">
+  & { caseId: number; closedAt: string | null; activatedOn: string | null; completedDate: string | null; treatmentNotes: string };
+
+type VerifiedDose = { courseId: number; date: string; outcome: NonNullable<Followup["outcome"]>; notes: string; recordedAt: string };
+
+async function listScreenings(db: Database, user: User): Promise<Screening[]> {
   const [scope, ...values] = recordScope(user, "s.user_id", "u.village_id");
   const rows = await db.prepare(`
-    SELECT s.id,s.status,s.answers,s.submitted_at AS submittedAt,s.notes,s.converted_case_id AS convertedCaseId,${personFields("u")}
+    SELECT s.id,s.status,s.answers,s.details,s.questionnaire_version AS questionnaireVersion,
+      s.submitted_at AS submittedAt,s.notes,s.converted_case_id AS convertedCaseId,${personFields("u")}
     FROM screenings s JOIN users u ON u.id = s.user_id
     WHERE s.archived_at IS NULL ${scope} ORDER BY s.submitted_at DESC, s.id DESC
   `).all(...values) as unknown as ScreeningRow[];
 
-  return rows.map(({ id, status, answers, submittedAt, notes, convertedCaseId, ...person }): Screening => ({
-    id, status, submittedAt, convertedCaseId,
+  return rows.map(({ id, status, answers, details, questionnaireVersion, submittedAt, notes, convertedCaseId, ...person }) => ({
+    id, status, submittedAt, convertedCaseId, questionnaireVersion,
+    questions: questionnaireVersion === 2 ? questions : legacyQuestions,
     person: toPerson(person),
     notes: user.role === "resident" ? "" : notes,
     answers: JSON.parse(answers) as Screening["answers"],
+    details: JSON.parse(details) as Screening["details"],
   }));
 }
 
-async function listCases(db: Database, user: User, today: string) {
+function daysWithoutDose(start: string, end: string, logged: Set<string>) {
+  const dates: string[] = [];
+  for (let date = start; date <= end; date = offsetDays(date, 1)) {
+    if (!logged.has(date)) dates.push(date);
+  }
+  return dates;
+}
+
+async function listCare(db: Database, user: User, today: string): Promise<{ cases: CareCase[]; appointments: Appointment[] }> {
   const [scope, ...values] = recordScope(user, "c.user_id", "c.village_id");
+  const visible = `c.archived_at IS NULL ${scope}`;
   const rows = await db.prepare(`
-    SELECT c.id,c.kind,c.status,c.assessment,c.notes,c.source_case_id AS sourceCaseId,c.converted_case_id AS convertedCaseId,c.code,
-      c.start_date AS startDate,c.end_date AS endDate,c.treatment_notes AS treatmentNotes,c.activated_on AS activatedOn,
-      c.created_at AS createdAt,c.completed_on AS completedDate,${personFields("c")}
-    FROM care_cases c WHERE c.archived_at IS NULL ${scope} ORDER BY c.created_at DESC, c.id DESC
+    SELECT c.id,c.kind,c.status,c.assessment,c.notes,c.source_case_id AS sourceCaseId,
+      c.converted_case_id AS convertedCaseId,c.converted_at AS convertedAt,c.user_id AS userId,
+      c.code,c.created_at AS createdAt,${personFields("c")}
+    FROM care_cases c WHERE ${visible} ORDER BY c.created_at DESC,c.id DESC
   `).all(...values) as unknown as CaseRow[];
-  const accessibleIds = new Set(rows.map(({ id }) => id));
+  if (!rows.length) return { cases: [], appointments: [] };
 
+  const courses = await db.prepare(`
+    SELECT t.id,t.case_id AS caseId,t.start_date AS startDate,t.end_date AS endDate,t.activated_on AS activatedOn,
+      t.first_dose_on AS firstDoseDate,t.completed_on AS completedDate,t.closed_at AS closedAt,t.status,t.treatment_notes AS treatmentNotes
+    FROM treatment_courses t JOIN care_cases c ON c.id = t.case_id
+    WHERE ${visible} ORDER BY t.id DESC
+  `).all(...values) as unknown as CourseRow[];
   const doses = await db.prepare(`
-    SELECT d.case_id AS caseId,d.date FROM doses d JOIN care_cases c ON c.id = d.case_id
-    WHERE c.archived_at IS NULL ${scope} ORDER BY d.date
-  `).all(...values) as unknown as { caseId: number; date: string }[];
-  const followups = user.role === "resident" ? [] : await db.prepare(`
-    SELECT f.case_id AS caseId,f.date,f.notes,f.recorded_at AS recordedAt FROM followups f JOIN care_cases c ON c.id = f.case_id
-    WHERE c.archived_at IS NULL ${scope} ORDER BY f.recorded_at DESC, f.id DESC
-  `).all(...values) as unknown as (Followup & { caseId: number })[];
-  const dosesByCase = Map.groupBy(doses, (dose) => dose.caseId);
-  const followupsByCase = Map.groupBy(followups, (followup) => followup.caseId);
-
-  return rows.map(({ id, kind, status, assessment, code, sourceCaseId, convertedCaseId, startDate, endDate, notes, treatmentNotes, activatedOn, createdAt, completedDate, ...person }): CareCase => {
-    const caseDoses = (dosesByCase.get(id) ?? []).map(({ date }) => ({ date, taken: true }));
-    const loggedDays = new Set(caseDoses.map(({ date }) => date));
-    const overdueDates: string[] = [];
-    const preventiveCarePaused = kind === "contact" && assessment === "positive";
-    if (activatedOn && startDate && endDate && !convertedCaseId && !preventiveCarePaused && (status === "active" || status === "restart")) {
-      const firstTrackedDay = startDate > activatedOn ? startDate : activatedOn;
-      for (let date = firstTrackedDay; date < today && date <= endDate; date = offsetDays(date, 1)) {
-        if (!loggedDays.has(date)) overdueDates.push(date);
-      }
-    }
-    return {
-      id, kind, status, assessment, convertedCaseId, startDate, endDate, treatmentNotes, overdueDates, createdAt, completedDate,
-      activated: activatedOn !== null,
-      code: user.role === "staff" ? code : null,
-      hasCode: code !== null,
-      doses: caseDoses,
-      followups: (followupsByCase.get(id) ?? []).map(({ date, notes, recordedAt }) => ({ date, notes, recordedAt })),
-      notes: user.role === "resident" ? "" : notes,
-      person: toPerson(person),
-      sourceCaseId: user.role === "staff" || (user.role === "kader" && sourceCaseId && accessibleIds.has(sourceCaseId)) ? sourceCaseId : null,
-    };
-  });
-}
-
-async function listAppointments(db: Database, user: User): Promise<Appointment[]> {
-  const [scope, ...values] = recordScope(user, "c.user_id", "c.village_id");
-  return await db.prepare(`
-    SELECT a.id,a.case_id AS caseId,a.date,a.time,a.notes,a.status
+    SELECT d.course_id AS courseId,d.date FROM course_doses d
+    JOIN treatment_courses t ON t.id = d.course_id JOIN care_cases c ON c.id = t.case_id
+    WHERE ${visible} ORDER BY d.date
+  `).all(...values) as unknown as { courseId: number; date: string }[];
+  const verifications = await db.prepare(`
+    SELECT v.course_id AS courseId,v.date,v.outcome,v.notes,v.verified_at AS recordedAt FROM dose_verifications v
+    JOIN treatment_courses t ON t.id = v.course_id JOIN care_cases c ON c.id = t.case_id
+    WHERE ${visible} ORDER BY v.verified_at DESC,v.date DESC
+  `).all(...values) as unknown as VerifiedDose[];
+  const legacyFollowups = user.role === "resident" ? [] : await db.prepare(`
+    SELECT f.case_id AS caseId,f.course_id AS courseId,f.date,f.notes,f.recorded_at AS recordedAt
+    FROM followups f JOIN care_cases c ON c.id = f.case_id
+    WHERE ${visible} ORDER BY f.recorded_at DESC,f.id DESC
+  `).all(...values) as unknown as (Followup & { caseId: number; courseId: number | null })[];
+  const appointments = await db.prepare(`
+    SELECT a.id,a.case_id AS caseId,a.course_id AS courseId,a.date,a.time,a.notes,a.status,
+      a.schedule_version AS scheduleVersion,a.schedule_changed_at AS scheduleChangedAt
     FROM appointments a JOIN care_cases c ON c.id = a.case_id
-    WHERE c.archived_at IS NULL ${scope} ORDER BY a.date,a.time,a.id
+    WHERE ${visible} ORDER BY a.date,a.time,a.id
   `).all(...values) as unknown as Appointment[];
-}
+  const videos = await db.prepare(`
+    SELECT v.id,v.date,v.course_id AS courseId
+    FROM medication_videos v JOIN care_cases c ON c.id = v.case_id
+    WHERE v.uploaded_at IS NOT NULL AND ${visible} ORDER BY v.date
+  `).all(...values) as unknown as (Pick<MedicationVideo, "id" | "date"> & { courseId: number })[];
+  const reports = await db.prepare(`
+    SELECT r.id,r.case_id AS caseId,r.onset_date AS onsetDate,r.symptoms,r.status,r.notes,r.submitted_at AS submittedAt
+    FROM side_effect_reports r JOIN care_cases c ON c.id = r.case_id
+    WHERE ${visible} ORDER BY r.submitted_at DESC,r.id DESC
+  `).all(...values) as unknown as (SideEffectReport & { caseId: number })[];
 
-async function listReminders(db: Database, user: User, cases: CareCase[], appointments: Appointment[], today: string): Promise<Reminder[]> {
-  if (user.role !== "resident") return [];
+  const accessibleIds = new Set(rows.map(({ id }) => id));
+  const coursesByCase = Map.groupBy(courses, (course) => course.caseId);
+  const dosesByCourse = Map.groupBy(doses, (dose) => dose.courseId);
+  const verificationByCourse = Map.groupBy(verifications, (item) => item.courseId);
+  const legacyByCase = Map.groupBy(legacyFollowups, (item) => item.caseId);
+  const appointmentsByCourse = Map.groupBy(appointments, (visit) => visit.courseId);
+  const videosByCourse = Map.groupBy(videos, (video) => video.courseId);
+  const reportsByCase = Map.groupBy(reports, (report) => report.caseId);
+  const activeCourseIds = new Set(courses.filter((course) => !course.closedAt).map(({ id }) => id));
 
-  const read = new Set((await db.prepare("SELECT reminder_id FROM read_reminders WHERE user_id = ?").all(user.id)).map((row) => row.reminder_id));
-  const reminders: Omit<Reminder, "read">[] = [];
-  const runnableCases = cases.filter((record) => !record.convertedCaseId && record.status !== "completed"
-    && (record.kind !== "contact" || record.assessment !== "positive"));
-  for (const record of runnableCases) {
-    if (record.activated && record.status === "active" && record.startDate && record.endDate
-      && record.startDate <= today && today <= record.endDate && !record.doses.some((dose) => dose.date === today)) {
-      reminders.push({
-        id: `dose-${record.id}-${today}`, kind: "dose", caseId: record.id, date: today,
-        title: "Pengingat minum obat",
-        message: "Setelah minum obat sesuai jadwal dari Puskesmas, tandai di kalender Anda.",
-      });
-    }
-    const overdueDate = record.overdueDates.at(-1);
-    if (overdueDate) {
-      reminders.push({
-        id: `overdue-${record.id}-${overdueDate}`, kind: "overdue", caseId: record.id, date: overdueDate,
-        title: "Ada catatan obat yang belum diisi",
-        message: "Periksa kalender dan hubungi Puskesmas jika ada dosis yang terlewat atau Anda perlu bantuan.",
-      });
-    }
-  }
-  const appointmentCaseIds = new Set(cases.filter((record) => !record.convertedCaseId).map((record) => record.id));
-  for (const appointment of appointments) {
-    if (appointment.status === "scheduled" && appointment.date >= today && appointment.date <= offsetDays(today, 7) && appointmentCaseIds.has(appointment.caseId)) {
-      const { location, rescheduled, text } = readAppointmentNotes(appointment.notes);
-      const schedule = `Kontrol pukul ${appointment.time} WIB${location ? " di " + location : ""}.`;
-      reminders.push({
-        id: `appointment-${appointment.id}-${appointment.date}-${appointment.time}`,
-        kind: "appointment", caseId: appointment.caseId, date: appointment.date,
-        title: "Jadwal kontrol Anda",
-        message: [rescheduled ? "Jadwal kontrol telah diubah." : "", schedule, text].filter(Boolean).join(" "),
-      });
-    }
-  }
-  return reminders.map((reminder) => ({ ...reminder, read: read.has(reminder.id) }));
-}
+  const courseDoses = (courseId: number) => (dosesByCourse.get(courseId) ?? []).map(({ date }) => ({ date, taken: true }));
+  const courseVideos = (courseId: number): MedicationVideo[] => (videosByCourse.get(courseId) ?? []).map(({ id, date }) => ({
+    id: user.role === "kader" ? "" : id, date, status: "uploaded", canPlay: user.role !== "kader",
+  }));
+  const missedOn = (courseId: number) => (verificationByCourse.get(courseId) ?? [])
+    .filter(({ outcome }) => outcome === "confirmed_missed").map(({ date }) => date);
 
-export async function workspace(db: Database, user: User | null): Promise<Workspace> {
-  const today = localDay();
-  const cases = user ? await listCases(db, user, today) : [];
-  const appointments = user ? await listAppointments(db, user) : [];
   return {
-    user, today, cases, appointments, villages, questions, demoEnabled,
+    appointments: appointments.filter((visit) => visit.courseId === null || activeCourseIds.has(visit.courseId)),
+    cases: rows.map((row): CareCase => {
+      const caseCourses = coursesByCase.get(row.id) ?? [];
+      const current = caseCourses.find((course) => !course.closedAt);
+      const converted = row.convertedAt !== null || row.convertedCaseId !== null;
+      const { startDate = null, endDate = null, firstDoseDate = null, completedDate = null } = current ?? {};
+      const caseDoses = current ? courseDoses(current.id) : [];
+      const logged = new Set(caseDoses.map(({ date }) => date));
+      const verified = current ? verificationByCourse.get(current.id) ?? [] : [];
+      const missedDates = current ? missedOn(current.id) : [];
+      const storedStatus = current?.status ?? row.status;
+      const paused = row.kind === "contact" && row.assessment === "positive";
+      const tracking = firstDoseDate && endDate && !converted && !paused && storedStatus !== "completed";
+      const overdueDates = tracking
+        ? daysWithoutDose(firstDoseDate, today <= endDate ? offsetDays(today, -1) : endDate, logged)
+        : [];
+      const status = tracking && (overdueDates.length > 0 || missedDates.length > 0) ? "restart" : storedStatus;
+      const readyToComplete = Boolean(tracking && today >= endDate && !missedDates.length && !daysWithoutDose(firstDoseDate, endDate, logged).length);
+      const allowedBackfillDates = converted || paused || status === "completed" ? [] : verified
+        .filter(({ outcome, date }) => outcome === "verified_taken" && !logged.has(date)).map(({ date }) => date);
+      const staffFollowups = verified.map(({ date, notes, recordedAt, outcome }) => ({ date, notes, recordedAt, outcome }));
+      const oldNotes = (legacyByCase.get(row.id) ?? []).filter((note) =>
+        (note.courseId === current?.id || note.courseId === null) && !verified.some(({ date }) => date === note.date));
+      const courseHistory = caseCourses.flatMap((course): CourseHistory[] => {
+        if (!course.closedAt) return [];
+        return [{
+          id: course.id, startDate: course.startDate, endDate: course.endDate, firstDoseDate: course.firstDoseDate,
+          status: course.status, closedAt: course.closedAt, treatmentNotes: course.treatmentNotes, doses: courseDoses(course.id),
+          appointments: appointmentsByCourse.get(course.id) ?? [],
+          videos: courseVideos(course.id), missedDates: missedOn(course.id),
+        }];
+      });
+      return {
+        id: row.id, kind: row.kind, status, assessment: row.assessment,
+        convertedCaseId: row.convertedCaseId, converted, linked: row.userId !== null,
+        courseId: current?.id ?? null, firstDoseDate, readyToComplete, allowedBackfillDates, missedDates, courseHistory,
+        startDate, endDate, completedDate, createdAt: row.createdAt,
+        notes: user.role === "resident" ? "" : row.notes,
+        treatmentNotes: current?.treatmentNotes ?? "", activated: Boolean(current?.activatedOn),
+        code: user.role === "staff" ? row.code : null, hasCode: row.code !== null,
+        doses: caseDoses, overdueDates,
+        followups: user.role === "resident" ? [] : [...staffFollowups, ...oldNotes.map(({ date, notes, recordedAt }) => ({ date, notes, recordedAt }))],
+        person: toPerson(row),
+        sourceCaseId: user.role === "staff" || (user.role === "kader" && row.sourceCaseId && accessibleIds.has(row.sourceCaseId)) ? row.sourceCaseId : null,
+        videos: current ? courseVideos(current.id) : [],
+        sideEffects: (reportsByCase.get(row.id) ?? []).map(({ id, onsetDate, symptoms, status, notes, submittedAt }) => ({
+          id, status, submittedAt, onsetDate: user.role === "kader" ? null : onsetDate,
+          symptoms: user.role === "kader" ? null : symptoms, notes: user.role === "staff" ? notes : "",
+        })),
+      };
+    }),
+  };
+}
+
+export async function workspace(db: Database, user: User | null, now = new Date()): Promise<Workspace> {
+  const today = localDay(now);
+  const { cases, appointments } = user ? await listCare(db, user, today) : { cases: [], appointments: [] };
+  const reminders = user?.role === "resident" ? upcomingCareReminders(cases, appointments, now) : [];
+  const read = reminders.length && user
+    ? new Set((await db.prepare("SELECT reminder_id FROM read_reminders WHERE user_id = ?").all(user.id)).map((row) => row.reminder_id))
+    : new Set();
+  return {
+    user, today, cases, appointments, villages, questions, demoEnabled, recoveryEnabled: recoveryEnabled(),
     screenings: user ? await listScreenings(db, user) : [],
-    reminders: user ? await listReminders(db, user, cases, appointments, today) : [],
+    reminders: reminders.map((reminder) => ({ ...reminder, read: read.has(reminder.id) })),
   };
 }

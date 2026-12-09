@@ -6,11 +6,12 @@ import {
   MapPin, Phone, Plus, Stethoscope, UsersRound,
 } from "lucide-react";
 import type {
-  Appointment, AppointmentStatus, Assessment, CareCase, Person, Question,
+  Appointment, AppointmentStatus, Assessment, CareCase, CourseHistory, MedicationVideo, Person,
   Screening, ScreeningStatus, TreatmentStatus, Village, Workspace,
 } from "../lib/server/contracts";
 import { DoseCalendar } from "./resident";
 import { formatAppointmentNotes, readAppointmentNotes } from "../lib/appointment-notes";
+import { offsetDays } from "../lib/server/calendar";
 import "./staff.css";
 
 type StaffTab = "overview" | "screenings" | "patients" | "contacts";
@@ -19,10 +20,11 @@ type Submit = (action: string, fields?: Record<string, unknown>) => Promise<Work
 type RecordTarget = { tab: ListTab; id: number };
 type Tone = "blue" | "green" | "warn" | "danger";
 type StatusLabel = { label: string; tone?: Tone };
-type Filter = { query: string; status: string; period: string };
+type DateBasis = "created" | "firstDose" | "active";
+type Filter = { query: string; status: string; basis: DateBasis; from: string; to: string };
 
 const SCREENING_STATUS: Record<ScreeningStatus, StatusLabel> = {
-  unexamined: { label: "Belum diperiksa", tone: "warn" },
+  unexamined: { label: "Menunggu", tone: "warn" },
   pending: { label: "Menunggu hasil", tone: "blue" },
   negative: { label: "Negatif", tone: "green" },
   positive: { label: "Positif", tone: "danger" },
@@ -30,9 +32,9 @@ const SCREENING_STATUS: Record<ScreeningStatus, StatusLabel> = {
 
 const TREATMENT_STATUS: Record<TreatmentStatus, StatusLabel> = {
   pending: { label: "Belum mulai", tone: "blue" },
-  active: { label: "Dalam pengobatan", tone: "blue" },
+  active: { label: "On treatment", tone: "blue" },
   completed: { label: "Tuntas", tone: "green" },
-  restart: { label: "Mulai ulang", tone: "warn" },
+  restart: { label: "Mengulang", tone: "warn" },
 };
 
 const ASSESSMENT_STATUS: Record<Assessment, StatusLabel> = {
@@ -48,10 +50,20 @@ const APPOINTMENT_STATUS: Record<AppointmentStatus, StatusLabel> = {
   cancelled: { label: "Dibatalkan" },
 };
 
-const VISIT_OUTCOMES: Record<Exclude<AppointmentStatus, "scheduled">, StatusLabel> = {
-  attended: APPOINTMENT_STATUS.attended,
-  missed: APPOINTMENT_STATUS.missed,
-  cancelled: APPOINTMENT_STATUS.cancelled,
+const DOSE_OUTCOME = {
+  verified_taken: { label: "Sudah diminum", tone: "green" },
+  confirmed_missed: { label: "Dosis terlewat", tone: "warn" },
+} satisfies Record<"verified_taken" | "confirmed_missed", StatusLabel>;
+
+const REPORT_STATUS = {
+  pending: { label: "Menunggu tindak lanjut", tone: "warn" },
+  reviewed: { label: "Sudah ditinjau", tone: "blue" },
+  resolved: { label: "Selesai ditangani", tone: "green" },
+} satisfies Record<"pending" | "reviewed" | "resolved", StatusLabel>;
+
+const SCREENING_STATUS_HINT: Partial<Record<ScreeningStatus, string>> = {
+  unexamined: "Warga baru mengirim skrining mandiri dan belum menjalani pemeriksaan atau tes.",
+  pending: "Warga sudah menjalani tes dan hasilnya masih ditunggu.",
 };
 
 const LIST_TABS = {
@@ -61,7 +73,7 @@ const LIST_TABS = {
 };
 
 const FOLLOWUP_STATUS: StatusLabel = { label: "Perlu verifikasi", tone: "warn" };
-const DEFAULT_FILTER = { query: "", status: "", period: "" };
+const DEFAULT_FILTER: Filter = { query: "", status: "", basis: "created", from: "", to: "" };
 const DATE_FORMATTER = new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeZone: "Asia/Jakarta" });
 const DAY_FORMATTER = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jakarta", year: "numeric", month: "2-digit", day: "2-digit" });
 const MONTH_FORMATTER = new Intl.DateTimeFormat("id-ID", { month: "short", timeZone: "UTC" });
@@ -89,21 +101,27 @@ function formValue(form: FormData, name: string) {
 }
 
 function needsAssessmentFollowup(record: CareCase) {
-  return record.kind === "contact" && record.assessment === "positive" && !record.convertedCaseId;
+  return record.kind === "contact" && record.assessment === "positive" && !record.converted;
 }
 
 function datesForDoseReview(record: CareCase) {
-  return record.convertedCaseId || needsAssessmentFollowup(record) ? [] : record.overdueDates;
+  if (record.converted || needsAssessmentFollowup(record)) return [];
+  const reviewed = new Set(record.followups.filter((followup) => followup.outcome).map((followup) => followup.date));
+  return record.overdueDates.filter((date) => !reviewed.has(date));
 }
 
-function statusForCase(record: CareCase): StatusLabel {
-  if (datesForDoseReview(record).length > 0) return FOLLOWUP_STATUS;
-  if (record.convertedCaseId) return { label: "Terdaftar sebagai pasien", tone: "green" };
-  if (needsAssessmentFollowup(record)) return ASSESSMENT_STATUS.positive;
-  if (record.kind === "contact" && record.status === "pending" && !record.hasCode) {
-    return ASSESSMENT_STATUS[record.assessment];
-  }
-  return TREATMENT_STATUS[record.status];
+function patientStatuses(record: CareCase): StatusLabel[] {
+  return [TREATMENT_STATUS[record.status], ...(datesForDoseReview(record).length > 0 ? [FOLLOWUP_STATUS] : [])];
+}
+
+function contactStatuses(record: CareCase): StatusLabel[] {
+  const assessment = ASSESSMENT_STATUS[record.assessment];
+  const treatment = TREATMENT_STATUS[record.status];
+  return [
+    { ...assessment, label: "Pemeriksaan " + (record.assessment === "pending" ? "menunggu" : assessment.label.toLowerCase()) },
+    { ...treatment, label: record.converted ? "TPT ditutup" : "TPT " + treatment.label },
+    ...(datesForDoseReview(record).length > 0 ? [FOLLOWUP_STATUS] : []),
+  ];
 }
 
 function Status({ value }: { value: StatusLabel }) {
@@ -126,7 +144,7 @@ function VillagePicker({
   canManage: boolean; selected: string; villages: Village[]; onChange: (id: string) => void;
 }) {
   if (!canManage) {
-    const name = villages[0]?.name;
+    const name = villages.find((village) => village.id === selected)?.name;
     return name ? <span className="staff-scope-copy"><MapPin size={17} aria-hidden="true" />{name}</span> : null;
   }
   return (
@@ -140,7 +158,7 @@ function VillagePicker({
   );
 }
 
-type Row = RecordTarget & { name: string; description: string; status: StatusLabel };
+type Row = RecordTarget & { name: string; description: string; statuses: StatusLabel[] };
 
 function Rows({ rows, onOpen }: { rows: Row[]; onOpen: (target: RecordTarget) => void }) {
   return (
@@ -153,7 +171,9 @@ function Rows({ rows, onOpen }: { rows: Row[]; onOpen: (target: RecordTarget) =>
               <strong>{row.name}</strong>
               <small>{row.description}</small>
             </span>
-            <span className="staff-row-status"><Status value={row.status} /></span>
+            <span className="staff-row-status">
+              {row.statuses.map((status) => <Status key={status.label} value={status} />)}
+            </span>
             <ChevronRight size={17} className="staff-row-arrow" aria-hidden="true" />
           </button>
         </li>
@@ -209,7 +229,7 @@ function Overview({
   const caseById = new Map(cases.map((record) => [record.id, record]));
   const nextVisits = appointments.flatMap((visit) => {
     const record = caseById.get(visit.caseId);
-    return record && !record.convertedCaseId && visit.status === "scheduled" && visit.date >= today ? [{ visit, record }] : [];
+    return record && !record.converted && visit.status === "scheduled" && visit.date >= today ? [{ visit, record }] : [];
   }).sort((a, b) => a.visit.date.localeCompare(b.visit.date) || a.visit.time.localeCompare(b.visit.time)).slice(0, 3);
   const overdue = cases.filter((record) => datesForDoseReview(record).length > 0);
   const contactsForAssessment = cases.filter(needsAssessmentFollowup);
@@ -219,22 +239,22 @@ function Overview({
       tab: record.kind === "patient" ? "patients" : "contacts",
       id: record.id,
       name: record.person.name,
-      description: record.overdueDates.length + " tanggal perlu diperiksa, " + villageName(record.person.villageId),
-      status: FOLLOWUP_STATUS,
+      description: datesForDoseReview(record).length + " tanggal perlu diperiksa, " + villageName(record.person.villageId),
+      statuses: [FOLLOWUP_STATUS],
     })),
     ...contactsForAssessment.map((record): Row => ({
       tab: "contacts",
       id: record.id,
       name: record.person.name,
       description: "Kontak erat, " + villageName(record.person.villageId),
-      status: ASSESSMENT_STATUS.positive,
+      statuses: contactStatuses(record),
     })),
     ...newScreenings.map((record): Row => ({
       tab: "screenings",
       id: record.id,
       name: record.person.name,
       description: "Skrining " + formatDate(record.submittedAt) + ", " + villageName(record.person.villageId),
-      status: SCREENING_STATUS[record.status],
+      statuses: [SCREENING_STATUS[record.status]],
     })),
   ];
 
@@ -290,9 +310,9 @@ function Overview({
 }
 
 function RecordList({
-  tab, screenings, cases, today, villageName, onOpen,
+  tab, screenings, cases, villageName, onOpen,
 }: {
-  tab: ListTab; screenings: Screening[]; cases: CareCase[]; today: string;
+  tab: ListTab; screenings: Screening[]; cases: CareCase[];
   villageName: (id: string) => string; onOpen: (target: RecordTarget) => void;
 }) {
   const [filter, setFilter] = useState<Filter>(DEFAULT_FILTER);
@@ -306,23 +326,33 @@ function RecordList({
     } : {}),
   };
   const query = filter.query.trim().toLocaleLowerCase("id-ID");
-  const matches = (person: Person, date: string) => {
-    const matchesQuery = [person.name, person.nik, person.phone, villageName(person.villageId)]
-      .some((value) => value.toLocaleLowerCase("id-ID").includes(query));
-    return matchesQuery && (!filter.period || calendarDay(date) === today);
-  };
+  const matchesPerson = (person: Person) => [person.name, person.nik, person.phone, villageName(person.villageId)]
+    .some((value) => value.toLocaleLowerCase("id-ID").includes(query));
+  const matchesRange = (start: string | null, end = start) =>
+    (!filter.from && !filter.to) || Boolean(start && end && (!filter.to || start <= filter.to) && (!filter.from || end >= filter.from));
+  const invalidRange = Boolean(filter.from && filter.to && filter.from > filter.to);
 
   const rows = tab === "screenings"
-    ? screenings.filter((record) => matches(record.person, record.submittedAt) && (!filter.status || record.status === filter.status))
+    ? screenings.filter((record) => matchesPerson(record.person) && matchesRange(calendarDay(record.submittedAt)) &&
+      (!filter.status || record.status === filter.status))
       .map((record): Row => ({
         tab,
         id: record.id,
         name: record.person.name,
         description: villageName(record.person.villageId) + " · " + formatDate(record.submittedAt),
-        status: SCREENING_STATUS[record.status],
+        statuses: [SCREENING_STATUS[record.status]],
       }))
     : cases.filter((record) => {
-      if (record.kind !== (tab === "patients" ? "patient" : "contact") || !matches(record.person, record.createdAt)) return false;
+      if (record.kind !== (tab === "patients" ? "patient" : "contact") || !matchesPerson(record.person)) return false;
+      if (filter.basis === "created" && !matchesRange(calendarDay(record.createdAt))) return false;
+      if (filter.basis === "firstDose" && ![record.firstDoseDate, ...record.courseHistory.map((course) => course.firstDoseDate)]
+        .some((date) => matchesRange(date))) return false;
+      if (filter.basis === "active" && !matchesRange(record.firstDoseDate, record.completedDate ?? record.endDate) &&
+        !record.courseHistory.some((course) => {
+          const closed = calendarDay(course.closedAt);
+          const lastDay = !course.endDate || (closed && closed < course.endDate) ? closed : course.endDate;
+          return matchesRange(course.firstDoseDate, lastDay);
+        })) return false;
       if (filter.status === "followup") return datesForDoseReview(record).length > 0;
       if (filter.status.startsWith("assessment")) {
         return filter.status === "assessment" + record.assessment[0].toUpperCase() + record.assessment.slice(1);
@@ -333,7 +363,7 @@ function RecordList({
       id: record.id,
       name: record.person.name,
       description: villageName(record.person.villageId) + " · " + formatDate(record.createdAt),
-      status: statusForCase(record),
+      statuses: record.kind === "contact" ? contactStatuses(record) : patientStatuses(record),
     }));
 
   return (
@@ -351,15 +381,30 @@ function RecordList({
             {Object.entries(statuses).map(([key, value]) => <option key={key} value={key}>{value.label}</option>)}
           </select>
         </label>
-        <label className="staff-filter-group">
-          <span>Periode</span>
-          <select className="staff-control" value={filter.period} onChange={(event) => setFilter({ ...filter, period: event.target.value })}>
-            <option value="">Semua tanggal</option>
-            <option value="today">{tab === "screenings" ? "Dikirim hari ini" : "Terdaftar hari ini"}</option>
-          </select>
-        </label>
+        {tab !== "screenings" && (
+          <label className="staff-filter-group">
+            <span>Dasar periode</span>
+            <select className="staff-control" value={filter.basis} onChange={(event) => setFilter({ ...filter, basis: event.target.value as DateBasis })}>
+              <option value="created">Tanggal pendaftaran</option>
+              <option value="firstDose">Tanggal dosis pertama</option>
+              <option value="active">Pengobatan aktif pada periode</option>
+            </select>
+          </label>
+        )}
+        <div className="staff-date-range" role="group" aria-label={tab === "screenings" ? "Periode pengiriman skrining" : "Periode data"}>
+          <label className="staff-filter-group">
+            <span>Dari tanggal</span>
+            <input className="staff-control" type="date" max={filter.to || undefined} value={filter.from}
+              onChange={(event) => setFilter({ ...filter, from: event.target.value })} />
+          </label>
+          <label className="staff-filter-group">
+            <span>Sampai tanggal</span>
+            <input className="staff-control" type="date" min={filter.from || undefined} value={filter.to}
+              onChange={(event) => setFilter({ ...filter, to: event.target.value })} />
+          </label>
+        </div>
       </div>
-      {rows.length
+      {invalidRange ? <p className="staff-notice" role="alert">Tanggal akhir harus sama dengan atau sesudah tanggal awal.</p> : rows.length
         ? <Rows rows={rows} onOpen={onOpen} />
         : <Empty title="Tidak ada data yang sesuai" message="Coba ubah pencarian, status, periode, atau pilihan desa." />}
     </>
@@ -376,11 +421,11 @@ function Field({ label, children }: { label: string; children: ReactElement<{ id
 }
 
 function StatusSelect({
-  label, name, value, options,
-}: { label: string; name: string; value: string; options: Record<string, StatusLabel> }) {
+  label, name, value, options, onChange,
+}: { label: string; name: string; value: string; options: Record<string, StatusLabel>; onChange?: (value: string) => void }) {
   return (
     <Field label={label}>
-      <select name={name} defaultValue={value} required>
+      <select name={name} defaultValue={value} required onChange={(event) => onChange?.(event.target.value)}>
         {value === "" && <option value="" disabled>Pilih status</option>}
         {Object.entries(options).map(([key, option]) => <option value={key} key={key}>{option.label}</option>)}
       </select>
@@ -478,6 +523,27 @@ function Archive({
   );
 }
 
+function DeleteCase({ record, onDelete }: { record: CareCase; onDelete: () => Promise<void> }) {
+  const isPatient = record.kind === "patient";
+  return (
+    <details className="staff-archive staff-delete">
+      <summary>Hapus {isPatient ? "pasien" : "kontak erat"}</summary>
+      <StaffForm label="Hapus permanen" onSave={onDelete}>
+        <p className="staff-record-notes">Rekam perawatan {record.person.name} akan dihapus secara permanen.</p>
+        <ul>
+          <li>Jadwal kontrol, catatan dosis, tindak lanjut, laporan efek samping, dan video minum obat akan dihapus. Pengingat untuk rekam ini akan berhenti.</li>
+          <li>Akun, profil, dan riwayat skrining warga tetap tersimpan.</li>
+          {isPatient && <li>Rekam kontak erat terkait tetap tersimpan dan tautan ke pasien sumber akan dilepas.</li>}
+        </ul>
+        <label className="staff-confirmation">
+          <input type="checkbox" required />
+          <span>Saya mengonfirmasi penghapusan permanen.</span>
+        </label>
+      </StaffForm>
+    </details>
+  );
+}
+
 function PatientReference({ id, available, onOpen }: { id: number; available: boolean; onOpen: (target: RecordTarget) => void }) {
   if (!available) return <p className="staff-hint">Rekam pasien telah diarsipkan.</p>;
   return <button className="button button-secondary staff-action" type="button"
@@ -485,11 +551,12 @@ function PatientReference({ id, available, onOpen }: { id: number; available: bo
 }
 
 function ScreeningDetails({
-  record, questions, villageName, linkedPatientAvailable, canManage, submit, onBack, onOpen, onArchive,
+  record, villageName, linkedPatientAvailable, canManage, submit, onBack, onOpen, onArchive,
 }: {
-  record: Screening; questions: Question[]; villageName: string; linkedPatientAvailable: boolean; canManage: boolean; submit: Submit;
+  record: Screening; villageName: string; linkedPatientAvailable: boolean; canManage: boolean; submit: Submit;
   onBack: () => void; onOpen: (target: RecordTarget) => void; onArchive: () => void;
 }) {
+  const [selectedStatus, setSelectedStatus] = useState(record.status);
   return (
     <>
       <RecordHeading person={record.person} description={"Skrining dikirim " + formatDate(record.submittedAt)}
@@ -498,12 +565,13 @@ function ScreeningDetails({
         <PersonFacts person={record.person} village={villageName} />
         <Panel title="Jawaban skrining">
           <ul className="staff-answers">
-            {questions.map((question) => {
+            {record.questions.map((question) => {
               const answer = record.answers[question.id];
               return (
                 <li key={question.id}>
                   <span>{question.text}</span>
                   <Status value={{ label: answer === undefined ? "—" : answer ? "Ya" : "Tidak", tone: answer ? "warn" : undefined }} />
+                  {answer && record.details[question.id] && <p className="staff-answer-detail">{record.details[question.id]}</p>}
                 </li>
               );
             })}
@@ -516,14 +584,16 @@ function ScreeningDetails({
                 screeningId: record.id, status: formValue(data, "status"), notes: formValue(data, "notes"),
               })}>
               <StatusSelect label="Status pemeriksaan" name="status" value={record.status}
-                options={record.convertedCaseId ? { positive: SCREENING_STATUS.positive } : SCREENING_STATUS} />
-              <Field label="Catatan pemeriksaan"><textarea name="notes" defaultValue={record.notes} maxLength={1000} /></Field>
+                options={record.convertedCaseId ? { positive: SCREENING_STATUS.positive } : SCREENING_STATUS}
+                onChange={(value) => setSelectedStatus(value as ScreeningStatus)} />
+              {SCREENING_STATUS_HINT[selectedStatus] && <p className="staff-hint">{SCREENING_STATUS_HINT[selectedStatus]}</p>}
+              <Field label="Keterangan"><textarea name="notes" defaultValue={record.notes} maxLength={1000} /></Field>
             </StaffForm>
-          ) : <p className="staff-record-notes">{record.notes || "Belum ada catatan dari petugas."}</p>}
+          ) : <div><h3 className="staff-subheading">Keterangan</h3><p className="staff-record-notes">{record.notes || "Belum ada keterangan dari petugas."}</p></div>}
           {record.convertedCaseId ? (
             <PatientReference id={record.convertedCaseId} available={linkedPatientAvailable} onOpen={onOpen} />
           ) : canManage && record.status === "positive" && (
-            <StaffForm label="Tambahkan sebagai pasien" variant="primary" onSave={async () => {
+            <StaffForm label="Tambah pasien" variant="primary" onSave={async () => {
               const updated = await submit("convert-screening", { screeningId: record.id });
               const caseId = updated.screenings.find((item) => item.id === record.id)?.convertedCaseId;
               if (caseId) onOpen({ tab: "patients", id: caseId });
@@ -547,18 +617,18 @@ function ContactAssessment({
 }: { record: CareCase; linkedPatientAvailable: boolean; canManage: boolean; submit: Submit; onOpen: (target: RecordTarget) => void }) {
   return (
     <Panel title="Pemeriksaan kontak erat">
-      {canManage && !record.convertedCaseId ? (
+      {canManage && !record.converted ? (
         <StaffForm label="Simpan pemeriksaan" success="Pemeriksaan kontak erat tersimpan." onSave={(data) => submit("update-contact", {
           caseId: record.id, assessment: formValue(data, "assessment"), notes: formValue(data, "notes"),
         })}>
           <StatusSelect label="Status pemeriksaan" name="assessment" value={record.assessment} options={ASSESSMENT_STATUS} />
-          <Field label="Catatan pemeriksaan"><textarea name="notes" defaultValue={record.notes} maxLength={1000} /></Field>
+          <Field label="Keterangan"><textarea name="notes" defaultValue={record.notes} maxLength={1000} /></Field>
         </StaffForm>
-      ) : <p className="staff-record-notes">{record.notes || "Belum ada catatan pemeriksaan."}</p>}
+      ) : <p className="staff-record-notes">{record.notes || "Belum ada keterangan pemeriksaan."}</p>}
       {record.convertedCaseId ? (
         <PatientReference id={record.convertedCaseId} available={linkedPatientAvailable} onOpen={onOpen} />
-      ) : canManage && record.assessment === "positive" && (
-        <StaffForm label="Tambahkan sebagai pasien" variant="primary" onSave={async () => {
+      ) : canManage && !record.converted && record.assessment === "positive" && (
+        <StaffForm label="Tambah pasien" variant="primary" onSave={async () => {
           const updated = await submit("convert-contact", { caseId: record.id });
           const caseId = updated.cases.find((item) => item.id === record.id)?.convertedCaseId;
           if (caseId) onOpen({ tab: "patients", id: caseId });
@@ -570,17 +640,80 @@ function ContactAssessment({
   );
 }
 
+function ContactLinks({
+  record, source, cases, villages, canManage, submit, onOpen,
+}: {
+  record: CareCase; source?: CareCase; cases: CareCase[]; villages: Village[]; canManage: boolean;
+  submit: Submit; onOpen: (target: RecordTarget) => void;
+}) {
+  const candidates = cases.filter((item) => item.kind === "patient" && item.person.villageId === record.person.villageId &&
+    item.person.nik !== record.person.nik);
+  return (
+    <Panel title="Kaitan kontak erat">
+      <dl className="staff-facts">
+        <div><dt>Akun Warga</dt><dd>{record.linked ? "Terhubung" : "Belum terhubung"}</dd></div>
+        <div><dt>Pasien sumber</dt><dd>{source?.person.name || "Belum dipilih"}</dd></div>
+      </dl>
+      {source && <button className="staff-back" type="button" onClick={() => onOpen({ tab: "patients", id: source.id })}>
+        Lihat pasien sumber<ChevronRight size={15} aria-hidden="true" />
+      </button>}
+      {canManage && !record.linked && (
+        <>
+          <StaffForm label="Tautkan akun Warga" success="Akun Warga sudah terhubung." onSave={() => submit("link-contact", { caseId: record.id })}>
+            <p className="staff-hint">Pastikan NIK, nomor telepon, dan desa sesuai dengan akun Warga sebelum menautkan.</p>
+          </StaffForm>
+          <details>
+            <summary className="staff-detail-toggle">Koreksi data untuk penautan</summary>
+            <StaffForm key={record.person.nik + "-" + record.person.phone + "-" + record.person.villageId}
+              label="Simpan koreksi" onSave={(data) => submit("correct-contact", {
+                caseId: record.id, nik: formValue(data, "nik"), phone: formValue(data, "phone"), villageId: formValue(data, "villageId"),
+              })}>
+              <Field label="NIK kontak"><input name="nik" inputMode="numeric" pattern="[0-9]{16}" maxLength={16} defaultValue={record.person.nik} required /></Field>
+              <Field label="Nomor telepon kontak"><input name="phone" type="tel" maxLength={30} defaultValue={record.person.phone} required /></Field>
+              <Field label="Desa kontak">
+                <select name="villageId" defaultValue={record.person.villageId} required>
+                  {villages.map((village) => <option key={village.id} value={village.id}>{village.name}</option>)}
+                </select>
+              </Field>
+            </StaffForm>
+          </details>
+        </>
+      )}
+      {canManage && <details>
+        <summary className="staff-detail-toggle">Ubah pasien sumber</summary>
+        <StaffForm label="Simpan pasien sumber" success="Kaitan pasien sumber diperbarui." onSave={(data) => submit("link-contact-source", {
+          caseId: record.id, sourceCaseId: Number(formValue(data, "sourceCaseId")) || null,
+        })}>
+          <Field label="Pasien sumber">
+            <select key={record.sourceCaseId} name="sourceCaseId" defaultValue={record.sourceCaseId ?? ""}>
+              <option value="">Belum dipilih</option>
+              {candidates.map((item) => <option key={item.id} value={item.id}>{item.person.name}</option>)}
+            </select>
+          </Field>
+        </StaffForm>
+      </details>}
+    </Panel>
+  );
+}
+
 function Treatment({
   record, canManage, submit,
 }: { record: CareCase; canManage: boolean; submit: Submit }) {
   const isPatient = record.kind === "patient";
-  const label = isPatient ? "Pengobatan TB" : "Pengobatan pencegahan TB";
-  const canEdit = canManage && !record.convertedCaseId && !needsAssessmentFollowup(record);
-  const calendarState = record.convertedCaseId ? "Pemantauan ditutup" : needsAssessmentFollowup(record)
+  const label = isPatient ? "Terapi OAT" : "Terapi pencegahan TB (TPT)";
+  const duration = isPatient ? 180 : 90;
+  const [startDate, setStartDate] = useState(record.startDate ?? "");
+  const [restartDate, setRestartDate] = useState("");
+  const canEdit = canManage && !record.converted && !needsAssessmentFollowup(record) && record.status !== "completed";
+  const canRestart = canEdit && record.status === "restart" && record.followups.some((item) => item.outcome === "confirmed_missed");
+  const calendarState = record.converted ? "Pemantauan ditutup" : needsAssessmentFollowup(record)
     ? "Pemantauan dijeda" : record.activated ? "Aktif" : "Belum aktif";
   const courseFacts = [
-    ["Mulai pengobatan", formatDate(record.startDate)],
-    ["Perkiraan selesai", formatDate(record.endDate)],
+    [isPatient ? "Status pengobatan" : "Status TPT", record.converted ? "Ditutup" : TREATMENT_STATUS[record.status].label],
+    ["Mulai terjadwal", formatDate(record.startDate)],
+    ["Dosis pertama", formatDate(record.firstDoseDate)],
+    ["Dosis terakhir terjadwal", formatDate(record.endDate)],
+    ["Dosis tercatat", record.doses.filter((dose) => dose.taken).length + " dari " + duration],
     ["Tanggal tuntas", record.completedDate ? formatDate(record.completedDate) : "—"],
     ["Kalender warga", calendarState],
   ];
@@ -590,36 +723,50 @@ function Treatment({
         {courseFacts.map(([key, value]) => <div key={key}><dt>{key}</dt><dd>{value}</dd></div>)}
       </dl>
       {record.treatmentNotes && <p className="staff-record-notes">{record.treatmentNotes}</p>}
+      {record.readyToComplete && record.status !== "completed" && (
+        <p className="staff-notice" role="status">Seluruh dosis sudah tercatat. Pengobatan siap ditinjau.</p>
+      )}
       {canEdit && (
         <>
-          {record.status !== "completed" && <details open={!record.hasCode}>
-            <summary className="staff-detail-toggle">{record.hasCode ? "Ubah nomor atau rentang pengobatan" : "Atur nomor dan rentang pengobatan"}</summary>
+          <details open={!record.hasCode}>
+            <summary className="staff-detail-toggle">{record.hasCode ? "Ubah pengaturan pengobatan" : "Atur Nomor Obat dan tanggal mulai"}</summary>
             <StaffForm label="Simpan pengobatan" success="Pengobatan tersimpan." onSave={(data) => submit("configure-treatment", {
               caseId: record.id,
+              courseId: record.courseId ?? undefined,
               code: formValue(data, "code"),
               startDate: formValue(data, "startDate"),
-              endDate: formValue(data, "endDate"),
               notes: formValue(data, "notes"),
             })}>
-              <p className="staff-hint">Warga memasukkan nomor obat ini untuk mengaktifkan kalender.</p>
-              <Field label="Nomor obat">
+              <p className="staff-hint">Warga memasukkan Nomor Obat untuk mengaktifkan kalender.</p>
+              <Field label="Nomor Obat">
                 <input type="text" name="code" defaultValue={record.code ?? ""} minLength={4} maxLength={20} inputMode="numeric"
                   pattern="[0-9]{4,20}" title="Masukkan 4 sampai 20 angka" autoComplete="off" required />
               </Field>
-              <div className="staff-form-grid">
-                <Field label="Tanggal mulai"><input type="date" name="startDate" defaultValue={record.startDate ?? ""} required /></Field>
-                <Field label="Perkiraan tanggal selesai"><input type="date" name="endDate" defaultValue={record.endDate ?? ""} required /></Field>
-              </div>
+              <Field label="Tanggal mulai">
+                <input type="date" name="startDate" value={startDate} onChange={(event) => setStartDate(event.target.value)}
+                  readOnly={Boolean(record.firstDoseDate)} required />
+              </Field>
+              <p className="staff-hint">Lama pengobatan {duration} hari.{startDate && ` Dosis terakhir terjadwal pada ${formatDate(offsetDays(startDate, duration - 1))}.`}</p>
               <Field label="Catatan pengobatan untuk warga">
                 <textarea name="notes" defaultValue={record.treatmentNotes} maxLength={1000} />
               </Field>
             </StaffForm>
+          </details>
+          {canRestart && <details>
+            <summary className="staff-detail-toggle">Atur pengobatan ulang</summary>
+            <StaffForm label="Mulai pengobatan baru" variant="primary" onSave={(data) => submit("restart-treatment", {
+              caseId: record.id, courseId: record.courseId, startDate: formValue(data, "startDate"), notes: formValue(data, "notes"),
+            })}>
+              <p className="staff-hint">Kalender baru dimulai dari hari pertama. Catatan sebelumnya tersimpan di riwayat pengobatan.</p>
+              <Field label="Tanggal mulai pengobatan baru">
+                <input type="date" name="startDate" value={restartDate} onChange={(event) => setRestartDate(event.target.value)} required />
+              </Field>
+              {restartDate && <p className="staff-hint">Dosis terakhir terjadwal pada {formatDate(offsetDays(restartDate, duration - 1))}.</p>}
+              <Field label="Catatan pengobatan baru untuk warga"><textarea name="notes" maxLength={1000} /></Field>
+            </StaffForm>
           </details>}
-          <StaffForm label="Simpan status pengobatan" success="Status pengobatan tersimpan."
-            onSave={(data) => submit("update-treatment", { caseId: record.id, status: formValue(data, "status") })}>
-            <StatusSelect label="Status pengobatan" name="status" value={record.status} options={TREATMENT_STATUS} />
-            <p className="staff-hint">Ubah status berdasarkan keputusan petugas setelah pemeriksaan atau tindak lanjut.</p>
-          </StaffForm>
+          {record.readyToComplete && <StaffForm label="Tandai Tuntas" variant="primary"
+            onSave={() => submit("update-treatment", { caseId: record.id, courseId: record.courseId, status: "completed" })} />}
         </>
       )}
     </Panel>
@@ -644,8 +791,10 @@ function Adherence({
           <ul className="staff-followups">
             {record.followups.map((followup, index) => (
               <li key={followup.date + "-" + followup.recordedAt + "-" + index}>
-                <span className="staff-timestamp">Catatan untuk {formatDate(followup.date)}, dicatat {formatDate(followup.recordedAt)}</span>
-                <p className="staff-record-notes">{followup.notes}</p>
+                <span className="staff-timestamp">Dosis {formatDate(followup.date)}, ditinjau {formatDate(followup.recordedAt)}</span>
+                {followup.outcome && <Status value={DOSE_OUTCOME[followup.outcome]} />}
+                {record.allowedBackfillDates.includes(followup.date) && <p className="staff-hint">Warga dapat mengisi catatan untuk tanggal ini.</p>}
+                {canManage && followup.notes && <p className="staff-record-notes">{followup.notes}</p>}
               </li>
             ))}
           </ul>
@@ -653,8 +802,11 @@ function Adherence({
       )}
       {overdueDates.length > 0 && (
         canManage ? (
-          <StaffForm label="Catat tindak lanjut" success="Tindak lanjut tersimpan." onSave={async (data, form) => {
-            await submit("record-followup", { caseId: record.id, date: formValue(data, "date"), notes: formValue(data, "notes") });
+          <StaffForm label="Simpan verifikasi dosis" success="Tindak lanjut tersimpan." onSave={async (data, form) => {
+            await submit("record-followup", {
+              caseId: record.id, courseId: record.courseId, date: formValue(data, "date"),
+              notes: formValue(data, "notes"), outcome: formValue(data, "outcome"),
+            });
             form.reset();
           }}>
             <Field label="Tanggal yang perlu diverifikasi">
@@ -662,7 +814,8 @@ function Adherence({
                 {overdueDates.map((date) => <option key={date} value={date}>{formatDate(date)}</option>)}
               </select>
             </Field>
-            <Field label="Hasil tindak lanjut"><textarea name="notes" maxLength={1000} required /></Field>
+            <StatusSelect label="Hasil verifikasi" name="outcome" value="" options={DOSE_OUTCOME} />
+            <Field label="Catatan tindak lanjut"><textarea name="notes" maxLength={1000} required /></Field>
           </StaffForm>
         ) : (
           <div>
@@ -675,9 +828,7 @@ function Adherence({
   );
 }
 
-function AppointmentFields({
-  appointment, today, allowScheduling = true,
-}: { appointment?: Appointment; today: string; allowScheduling?: boolean }) {
+function AppointmentFields({ appointment, today }: { appointment?: Appointment; today: string }) {
   const notes = readAppointmentNotes(appointment?.notes ?? "");
   return (
     <>
@@ -690,9 +841,7 @@ function AppointmentFields({
         </Field>
       </div>
       {appointment && (
-        <StatusSelect label="Status kehadiran" name="status"
-          value={!allowScheduling && appointment.status === "scheduled" ? "" : appointment.status}
-          options={allowScheduling ? APPOINTMENT_STATUS : VISIT_OUTCOMES} />
+        <StatusSelect label="Status kehadiran" name="status" value={appointment.status} options={APPOINTMENT_STATUS} />
       )}
       <Field label="Lokasi kontrol (opsional)"><input name="location" type="text" defaultValue={notes.location} maxLength={160} /></Field>
       <Field label="Catatan kontrol"><textarea name="notes" defaultValue={notes.text} maxLength={1000} /></Field>
@@ -700,50 +849,56 @@ function AppointmentFields({
   );
 }
 
+function AppointmentList({ appointments, edit }: { appointments: Appointment[]; edit?: (appointment: Appointment) => ReactNode }) {
+  const sorted = [...appointments].sort((first, second) => (first.date + first.time).localeCompare(second.date + second.time));
+  if (!sorted.length) return <p className="staff-hint">Belum ada jadwal kontrol.</p>;
+  return (
+    <ul className="staff-appointments">
+      {sorted.map((appointment) => {
+        const notes = readAppointmentNotes(appointment.notes);
+        const status: StatusLabel = notes.rescheduled && appointment.status === "scheduled"
+          ? { label: "Dijadwalkan ulang", tone: "warn" }
+          : APPOINTMENT_STATUS[appointment.status];
+        return (
+          <li key={appointment.id}>
+            <div className="staff-section-heading">
+              <strong className="staff-date-pill"><CalendarDays size={16} aria-hidden="true" />{formatDate(appointment.date)}, {appointment.time} WIB</strong>
+              <Status value={status} />
+            </div>
+            {notes.location && <p className="staff-scope-copy"><MapPin size={16} aria-hidden="true" />{notes.location}</p>}
+            {notes.text && <p className="staff-record-notes">{notes.text}</p>}
+            {edit?.(appointment)}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
 function Schedule({
   record, appointments, today, canManage, submit,
 }: { record: CareCase; appointments: Appointment[]; today: string; canManage: boolean; submit: Submit }) {
-  const sorted = [...appointments].sort((first, second) => (first.date + first.time).localeCompare(second.date + second.time));
+  const canEdit = canManage && !record.converted;
   return (
     <Panel title="Jadwal kontrol">
-      {!sorted.length && <p className="staff-hint">Belum ada jadwal kontrol.</p>}
-      {sorted.length > 0 && (
-        <ul className="staff-appointments">
-          {sorted.map((appointment) => {
-            const notes = readAppointmentNotes(appointment.notes);
-            const status: StatusLabel = notes.rescheduled && appointment.status === "scheduled"
-              ? { label: "Dijadwalkan ulang", tone: "warn" }
-              : APPOINTMENT_STATUS[appointment.status];
-            return (
-              <li key={appointment.id}>
-                <div className="staff-section-heading">
-                  <strong className="staff-date-pill"><CalendarDays size={16} aria-hidden="true" />{formatDate(appointment.date)}, {appointment.time} WIB</strong>
-                  <Status value={status} />
-                </div>
-                {notes.location && <p className="staff-scope-copy"><MapPin size={16} aria-hidden="true" />{notes.location}</p>}
-                {notes.text && <p className="staff-record-notes">{notes.text}</p>}
-                {canManage && (
-                  <details key={appointment.date + appointment.time + appointment.status + appointment.notes}>
-                    <summary>Ubah jadwal atau kehadiran</summary>
-                    <StaffForm label="Simpan perubahan" success="Jadwal kontrol diperbarui." onSave={(data) => submit("update-appointment", {
-                      appointmentId: appointment.id, date: formValue(data, "date"), time: formValue(data, "time"),
-                      status: formValue(data, "status"), notes: formatAppointmentNotes(formValue(data, "location"), formValue(data, "notes")),
-                    })}>
-                      <AppointmentFields appointment={appointment} today={today} allowScheduling={!record.convertedCaseId} />
-                    </StaffForm>
-                  </details>
-                )}
-              </li>
-            );
-          })}
-        </ul>
-      )}
-      {canManage && !record.convertedCaseId && (
+      <AppointmentList appointments={appointments} edit={canEdit ? (appointment) => (
+        <details key={appointment.date + appointment.time + appointment.status + appointment.notes}>
+          <summary>Ubah jadwal atau kehadiran</summary>
+          <StaffForm label="Simpan perubahan" success="Jadwal kontrol diperbarui." onSave={(data) => submit("update-appointment", {
+            appointmentId: appointment.id, caseId: record.id, caseCreatedAt: record.createdAt, scheduleVersion: appointment.scheduleVersion,
+            date: formValue(data, "date"), time: formValue(data, "time"),
+            status: formValue(data, "status"), notes: formatAppointmentNotes(formValue(data, "location"), formValue(data, "notes")),
+          })}>
+            <AppointmentFields appointment={appointment} today={today} />
+          </StaffForm>
+        </details>
+      ) : undefined} />
+      {canEdit && (
         <details>
           <summary className="staff-detail-toggle">Tambah jadwal kontrol</summary>
           <StaffForm label="Simpan jadwal" variant="primary" success="Jadwal kontrol ditambahkan." onSave={async (data, form) => {
             await submit("create-appointment", {
-              caseId: record.id, date: formValue(data, "date"), time: formValue(data, "time"),
+              caseId: record.id, courseId: record.courseId ?? undefined, date: formValue(data, "date"), time: formValue(data, "time"),
               notes: formatAppointmentNotes(formValue(data, "location"), formValue(data, "notes")),
             });
             form.reset();
@@ -756,24 +911,112 @@ function Schedule({
   );
 }
 
+function MedicationVideos({ doses, videos, canManage }: { doses: CareCase["doses"]; videos: MedicationVideo[]; canManage: boolean }) {
+  const uploadsByDate = new Map(videos.map((video) => [video.date, video]));
+  const dates = [...new Set([...doses.filter((dose) => dose.taken).map((dose) => dose.date), ...uploadsByDate.keys()])].sort().reverse();
+  if (!dates.length) return <p className="staff-hint">Belum ada video minum obat.</p>;
+  return (
+    <ul className="staff-followups staff-media-list">
+      {dates.map((date) => {
+        const video = uploadsByDate.get(date);
+        return (
+          <li key={date}>
+            <div className="staff-section-heading">
+              <time dateTime={date}>{formatDate(date)}</time>
+              <Status value={video ? { label: "Video diunggah", tone: "green" } : { label: "Video belum diunggah" }} />
+            </div>
+            {canManage && video?.canPlay && (
+              <video controls playsInline preload="none" aria-label={"Video minum obat " + formatDate(date)}
+                src={"/api/medication-videos/" + encodeURIComponent(video.id)} />
+            )}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+function SideEffects({ record, canManage, submit }: { record: CareCase; canManage: boolean; submit: Submit }) {
+  const reports = record.sideEffects;
+  return (
+    <Panel title="Laporan efek samping">
+      {!reports.length && <p className="staff-hint">Belum ada laporan efek samping.</p>}
+      {reports.length > 0 && <ul className="staff-followups">
+        {reports.map((report) => (
+          <li key={report.id}>
+            <div className="staff-section-heading">
+              {canManage && <time dateTime={report.submittedAt}>Dilaporkan {formatDate(report.submittedAt)}</time>}
+              <Status value={REPORT_STATUS[report.status]} />
+            </div>
+            {canManage && <>
+              <dl className="staff-facts">
+                <div><dt>Gejala mulai</dt><dd>{formatDate(report.onsetDate)}</dd></div>
+              </dl>
+              {report.symptoms && <p className="staff-record-notes">{report.symptoms}</p>}
+              <details>
+                <summary className="staff-detail-toggle">Tindak lanjuti laporan</summary>
+                <StaffForm label="Simpan tindak lanjut laporan" success="Tindak lanjut laporan tersimpan." onSave={(data) => submit("review-side-effect", {
+                  reportId: report.id, caseId: record.id, caseCreatedAt: record.createdAt, submittedAt: report.submittedAt,
+                  status: formValue(data, "status"), notes: formValue(data, "notes"),
+                })}>
+                  <StatusSelect label="Status laporan" name="status" value={report.status} options={REPORT_STATUS} />
+                  <Field label="Catatan internal"><textarea name="notes" defaultValue={report.notes} maxLength={1000} /></Field>
+                </StaffForm>
+              </details>
+            </>}
+          </li>
+        ))}
+      </ul>}
+    </Panel>
+  );
+}
+
+function TreatmentHistory({ courses, canManage }: { courses: CourseHistory[]; canManage: boolean }) {
+  return (
+    <Panel title="Riwayat pengobatan">
+      {courses.map((course) => {
+        const datesTaken = course.doses.filter((dose) => dose.taken).map((dose) => dose.date);
+        return (
+          <details key={course.id} className="staff-course-history">
+            <summary className="staff-detail-toggle">{formatDate(course.startDate)} – {formatDate(course.endDate)}</summary>
+            <dl className="staff-facts">
+              <div><dt>Status saat ditutup</dt><dd><Status value={TREATMENT_STATUS[course.status]} /></dd></div>
+              <div><dt>Ditutup pada</dt><dd>{formatDate(course.closedAt)}</dd></div>
+              <div><dt>Dosis pertama</dt><dd>{formatDate(course.firstDoseDate)}</dd></div>
+              <div><dt>Dosis tercatat</dt><dd>{datesTaken.length}</dd></div>
+            </dl>
+            {datesTaken.length > 0 && <details>
+              <summary className="staff-detail-toggle">Lihat tanggal dosis tercatat</summary>
+              <ul className="staff-history-dates">{datesTaken.map((date) => <li key={date}>{formatDate(date)}</li>)}</ul>
+            </details>}
+            {course.missedDates.length > 0 && <section>
+              <h3 className="staff-subheading">Dosis terlewat terkonfirmasi</h3>
+              <ul className="staff-history-dates">{course.missedDates.map((date) => <li key={date}>{formatDate(date)}</li>)}</ul>
+            </section>}
+            <section><h3 className="staff-subheading">Riwayat kontrol</h3><AppointmentList appointments={course.appointments} /></section>
+            <details>
+              <summary className="staff-detail-toggle">Video minum obat</summary>
+              <MedicationVideos doses={course.doses} videos={course.videos} canManage={canManage} />
+            </details>
+          </details>
+        );
+      })}
+    </Panel>
+  );
+}
+
 function CaseDetails({
-  record, cases, appointments, today, villageName, canManage, submit,
-  onBack, onOpen, onArchive, onAddContact,
+  record, cases, appointments, villages, today, villageName, canManage, submit,
+  onBack, onOpen, onDelete, onAddContact,
 }: {
-  record: CareCase; cases: CareCase[]; appointments: Appointment[]; today: string; villageName: string;
+  record: CareCase; cases: CareCase[]; appointments: Appointment[]; villages: Village[]; today: string; villageName: string;
   canManage: boolean; submit: Submit; onBack: () => void; onOpen: (target: RecordTarget) => void;
-  onArchive: () => void; onAddContact: () => void;
+  onDelete: () => void; onAddContact: () => void;
 }) {
   const isPatient = record.kind === "patient";
   const contacts = isPatient ? cases.filter((item) => item.kind === "contact" && item.sourceCaseId === record.id) : [];
   const source = cases.find((item) => item.id === record.sourceCaseId);
-  const statuses = [TREATMENT_STATUS[record.status]];
-  if (!isPatient) {
-    const contactState: StatusLabel = record.convertedCaseId ? { label: "Terdaftar sebagai pasien", tone: "green" }
-      : needsAssessmentFollowup(record) ? { label: "Tindak lanjut Puskesmas", tone: "warn" } : TREATMENT_STATUS[record.status];
-    statuses.splice(0, 1, ASSESSMENT_STATUS[record.assessment], contactState);
-  }
-  if (datesForDoseReview(record).length > 0) statuses.push(FOLLOWUP_STATUS);
+  const statuses = isPatient ? patientStatuses(record) : contactStatuses(record);
   return (
     <>
       <RecordHeading person={record.person} description={(isPatient ? "Pasien TB" : "Kontak erat") + " · " + villageName}
@@ -783,13 +1026,13 @@ function CaseDetails({
         {isPatient ? (
           <Panel title="Kontak erat terkait">
             {contacts.length ? (
-              <ul className="staff-answers">
+              <ul className="staff-answers staff-related-contacts">
                 {contacts.map((contact) => (
                   <li key={contact.id}>
                     <button className="staff-back" type="button" onClick={() => onOpen({ tab: "contacts", id: contact.id })}>
                       {contact.person.name}<ChevronRight size={15} aria-hidden="true" />
                     </button>
-                    <Status value={statusForCase(contact)} />
+                    <span className="staff-inline-status">{contactStatuses(contact).map((value) => <Status key={value.label} value={value} />)}</span>
                   </li>
                 ))}
               </ul>
@@ -798,29 +1041,27 @@ function CaseDetails({
               <Plus size={17} aria-hidden="true" />Tambah kontak erat
             </button>}
           </Panel>
-        ) : (
+        ) : <>
           <ContactAssessment record={record} linkedPatientAvailable={cases.some((item) => item.id === record.convertedCaseId)}
             canManage={canManage} submit={submit} onOpen={onOpen} />
-        )}
-        {source && (
-          <Panel title="Pasien terkait">
-            <button className="staff-back" type="button" onClick={() => onOpen({ tab: "patients", id: source.id })}>
-              {source.person.name}<ChevronRight size={15} aria-hidden="true" />
-            </button>
-          </Panel>
-        )}
-        <Treatment key={"treatment-" + record.id + "-" + record.code + "-" + record.status} record={record} canManage={canManage} submit={submit} />
+          <ContactLinks record={record} source={source} cases={cases} villages={villages} canManage={canManage} submit={submit} onOpen={onOpen} />
+        </>}
+        <Treatment key={record.id + "-" + record.courseId + "-" + record.code + "-" + record.startDate}
+          record={record} canManage={canManage} submit={submit} />
         <Schedule record={record} appointments={appointments} today={today} canManage={canManage} submit={submit} />
         {record.startDate && record.endDate && (
-          <div className="resident"><DoseCalendar care={record} today={today} /></div>
+          <div className="resident" key={record.courseId}><DoseCalendar care={{ ...record, videos: [] }} today={today} /></div>
         )}
         {(datesForDoseReview(record).length > 0 || record.followups.length > 0) && (
           <Adherence record={record} canManage={canManage} submit={submit} />
         )}
+        {!record.converted && <Panel title="Video minum obat"><MedicationVideos doses={record.doses} videos={record.videos} canManage={canManage} /></Panel>}
+        <SideEffects record={record} canManage={canManage} submit={submit} />
+        {record.courseHistory.length > 0 && <TreatmentHistory courses={record.courseHistory} canManage={canManage} />}
       </div>
-      {canManage && <Archive label={isPatient ? "pasien" : "kontak erat"} onArchive={async () => {
-        await submit("archive-record", { kind: "case", id: record.id });
-        onArchive();
+      {canManage && <DeleteCase record={record} onDelete={async () => {
+        await submit("delete-case", { caseId: record.id, createdAt: record.createdAt });
+        onDelete();
       }} />}
     </>
   );
@@ -918,9 +1159,9 @@ export function StaffWorkspace({
   const screenings = workspace.screenings.filter(inScope);
   const cases = workspace.cases.filter(inScope);
   const current = selection?.tab === active ? selection : null;
-  const screening = current?.tab === "screenings" ? screenings.find((item) => item.id === current.id) : undefined;
+  const screening = current?.tab === "screenings" ? workspace.screenings.find((item) => item.id === current.id) : undefined;
   const record = current && current.tab !== "screenings"
-    ? cases.find((item) => item.id === current.id && item.kind === (current.tab === "patients" ? "patient" : "contact"))
+    ? workspace.cases.find((item) => item.id === current.id && item.kind === (current.tab === "patients" ? "patient" : "contact"))
     : undefined;
 
   function open(target: RecordTarget) {
@@ -958,21 +1199,21 @@ export function StaffWorkspace({
 
   const notice = banner?.tab === active ? <p className="staff-notice" role="status">{banner.message}</p> : null;
   if (screening || record) {
-    const onArchive = () => {
+    const onRemove = (message: string) => {
       back();
-      setBanner({ tab: active, message: "Data telah diarsipkan." });
+      setBanner({ tab: active, message });
     };
     return (
       <div className="staff-workspace">
         {notice}
-        {screening && <ScreeningDetails key={"screening-" + screening.id} record={screening} questions={workspace.questions}
+        {screening && <ScreeningDetails key={"screening-" + screening.id} record={screening}
           villageName={villageName(screening.person.villageId)} linkedPatientAvailable={workspace.cases.some((item) => item.id === screening.convertedCaseId)}
           canManage={canManage} submit={submitAction} onBack={back}
-          onOpen={open} onArchive={onArchive} />}
-        {record && <CaseDetails key={"case-" + record.id} record={record} cases={workspace.cases} today={workspace.today}
+          onOpen={open} onArchive={() => onRemove("Data telah diarsipkan.")} />}
+        {record && <CaseDetails key={"case-" + record.id} record={record} cases={workspace.cases} villages={workspace.villages} today={workspace.today}
           appointments={workspace.appointments.filter((appointment) => appointment.caseId === record.id)}
           villageName={villageName(record.person.villageId)} canManage={canManage} submit={submitAction} onBack={back}
-          onOpen={open} onArchive={onArchive} onAddContact={() => setNewRecord(record.id)} />}
+          onOpen={open} onDelete={() => onRemove("Rekam perawatan telah dihapus.")} onAddContact={() => setNewRecord(record.id)} />}
       </div>
     );
   }
@@ -984,7 +1225,7 @@ export function StaffWorkspace({
           <h1>{active === "overview" ? (canManage ? "Dasbor Puskesmas" : "Dasbor kader") : LIST_TABS[active].title}</h1>
           {active !== "overview" && <p>{LIST_TABS[active].description}</p>}
         </div>
-        <VillagePicker canManage={canManage} selected={villageId} villages={workspace.villages} onChange={(id) => {
+        <VillagePicker canManage={canManage} selected={canManage ? villageId : user.villageId} villages={workspace.villages} onChange={(id) => {
           setVillageId(id);
           back();
         }} />
@@ -1000,7 +1241,7 @@ export function StaffWorkspace({
         ? <Overview screenings={screenings} cases={cases} appointments={workspace.appointments} today={workspace.today}
           villageName={villageName} navigate={navigate} onOpen={open} />
         : <RecordList key={active + "-" + villageId} tab={active} screenings={screenings} cases={cases}
-          today={workspace.today} villageName={villageName} onOpen={open} />}
+          villageName={villageName} onOpen={open} />}
     </div>
   );
 }

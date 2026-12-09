@@ -31,7 +31,7 @@ const staffNav: Destination<StaffTab>[] = [
   { id: "contacts", label: "Kontak erat", icon: UsersRound },
 ];
 
-const roleName = { resident: "Warga", kader: "Kader", staff: "Petugas Puskesmas" };
+const roleName = { resident: "Warga", kader: "Kader Desa", staff: "Petugas PKM" };
 
 function tabPath(tab: ResidentTab | StaffTab): string {
   return tab === "overview" ? "/ruang" : `/ruang?tab=${tab}`;
@@ -103,6 +103,14 @@ export function WorkspaceShell() {
     }
   }, []);
 
+  const refreshWorkspace = useCallback(async () => {
+    if (writes.current) return loadWorkspace();
+    const request = ++latestRequest.current;
+    const data = await loadWorkspace();
+    if (data.user && request === latestRequest.current) setWorkspace(data);
+    return data;
+  }, []);
+
   async function logout() {
     setLeaving(true);
     setError("");
@@ -167,7 +175,7 @@ export function WorkspaceShell() {
         {isResident
           ? residentTab === "education"
             ? <Education embedded />
-            : <ResidentWorkspace screeningDraft={getScreeningDraft(user.id)} onScreeningSent={clearScreeningDraft} active={residentTab} workspace={workspace} submitAction={submitAction} navigate={(tab) => router.push(tabPath(tab))} />
+            : <ResidentWorkspace screeningDraft={getScreeningDraft(user.id)} onScreeningSent={clearScreeningDraft} active={residentTab} workspace={workspace} submitAction={submitAction} refreshWorkspace={refreshWorkspace} navigate={(tab) => router.push(tabPath(tab))} />
           : <StaffWorkspace active={staffTab} workspace={workspace} submitAction={submitAction} navigate={(tab) => router.push(tabPath(tab))} />}
       </main>
     </div>

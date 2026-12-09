@@ -16,14 +16,18 @@ test("the public services fit in the first viewport at all four widths", async (
       expect(box?.width).toBeGreaterThanOrEqual(44);
       expect(box?.height).toBeGreaterThanOrEqual(44);
     }
-    await expect(page).toHaveTitle("PRABU");
-    await expect(page.getByRole("link", { name: "Beranda PRABU" }).first()).toBeVisible();
+    await expect(page).toHaveTitle("PRABU TB");
+    await expect(page.getByRole("link", { name: "Beranda PRABU TB" }).first()).toBeVisible();
+    const header = await page.locator(".public-header-inner").boundingBox();
+    const signIn = await page.getByRole("banner").getByRole("link", { name: "Masuk", exact: true }).boundingBox();
+    if (!header || !signIn) throw new Error("Missing header or sign-in control");
+    expect(signIn.x + signIn.width).toBeLessThanOrEqual(header.x + header.width + 1);
     await expect(page.locator(".guide-feature .guide-book-icon")).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
   }
   await page.getByRole("link", { name: "Obat", exact: true }).click();
   await expect(page).toHaveURL(/masuk\?tujuan=treatment$/);
-  await expect(page.getByRole("heading", { name: "Masuk ke PRABU" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Masuk ke PRABU TB" })).toBeVisible();
   expect(errors).toEqual([]);
 });
 
@@ -34,6 +38,13 @@ test("the public footer reaches the bottom on short and scrolling pages", async 
       await page.goto(path);
       const footer = page.getByRole("contentinfo");
       await footer.scrollIntoViewIfNeeded();
+      await expect(footer.getByText("Hasil pengembangan tim PRABU TB, sebuah kolaborasi Fakultas Kedokteran Universitas Katolik Widya Mandala dengan Puskesmas Driyorejo Gresik", { exact: true })).toBeVisible();
+      const partners = footer.getByRole("list", { name: "Mitra PRABU TB" });
+      for (const name of ["Fakultas Kedokteran Universitas Katolik Widya Mandala", "Universitas Katolik Widya Mandala", "Puskesmas Driyorejo Gresik"]) {
+        const logo = partners.getByRole("img", { name, exact: true });
+        await expect(logo).toBeVisible();
+        await expect.poll(() => logo.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBeGreaterThan(0);
+      }
       await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
       const box = await footer.boundingBox();
       expect(box).not.toBeNull();
@@ -47,22 +58,31 @@ test("the public footer reaches the bottom on short and scrolling pages", async 
 test("a visitor can begin screening in one tap and submit the same answers after sign-in", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("link", { name: "Skrining", exact: true }).click();
-  await expect(page).toHaveTitle("Skrining mandiri | PRABU");
+  await expect(page).toHaveTitle("Skrining mandiri | PRABU TB");
   const initial: Workspace = (await (await page.request.get("/api/workspace")).json()).data;
   expect(initial.user).toBeNull();
+  expect(initial.questions).toHaveLength(9);
+  const detail = "Batuk berdahak selama satu bulan.";
   for (const [index, question] of initial.questions.entries()) {
     await expect(page.getByText(question.text, { exact: true })).toBeVisible();
     await page.getByRole("radio", { name: index === 0 ? "Ya" : "Tidak", exact: true }).check();
+    if (index === 0) {
+      const followUp = page.getByRole("textbox");
+      await page.getByRole("button", { name: "Lanjut", exact: true }).click();
+      await expect(followUp).toHaveAttribute("aria-invalid", "true");
+      await followUp.fill(detail);
+    }
     await page.getByRole("button", { name: "Lanjut", exact: true }).click();
   }
   await page.getByRole("button", { name: "Masuk untuk mengirim" }).click();
-  await page.getByRole("button", { name: "Warga", exact: true }).click();
+  await page.getByRole("button", { name: "Coba dengan akun contoh" }).click();
   await expect(page.getByRole("checkbox", { name: /Saya setuju/ })).not.toBeChecked();
   await page.getByRole("checkbox", { name: /Saya setuju/ }).check();
   await page.getByRole("button", { name: "Kirim skrining" }).click();
   await expect(page.getByRole("heading", { name: "Skrining berhasil dikirim" })).toBeVisible();
   const result: Workspace = (await (await page.request.get("/api/workspace")).json()).data;
-  expect(result.screenings.some(record => initial.questions.every((q, i) => record.answers[q.id] === (i === 0)))).toBe(true);
+  const submitted = result.screenings.find(record => initial.questions.every((q, i) => record.answers[q.id] === (i === 0)));
+  expect(submitted?.details?.[initial.questions[0].id]).toBe(detail);
 });
 
 test("home guide links open the matching TB answer", async ({ page }) => {
@@ -78,12 +98,40 @@ test("home guide links open the matching TB answer", async ({ page }) => {
   }
 });
 
+test("the home guide links to the shared PRABU TB service FAQs", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("link", { name: "Tanya jawab PRABU TB", exact: true }).click();
+  await expect(page).toHaveURL(/kenali-tb#tanya-jawab$/);
+  const faq = page.getByRole("region", { name: "Tanya jawab PRABU TB" });
+  for (const [title, answer] of [
+    ["Bagaimana cara mendaftar?", "pilih desa tempat tinggal"],
+    ["Bagaimana cara mengirim skrining?", "beri persetujuan"],
+    ["Di mana saya mendapatkan Nomor Obat?", "Petugas Puskesmas yang menangani Anda"],
+    ["Di mana saya melihat pengingat jadwal kontrol?", "bagian Pengingat di Beranda"],
+  ]) {
+    const content = faq.getByText(answer, { exact: false });
+    await expect(content).toBeHidden();
+    await faq.getByText(title, { exact: true }).click();
+    await expect(content).toBeVisible();
+  }
+});
+
 test("signing in midway preserves guest answers and resumes at the first unanswered question", async ({ page }) => {
   await page.goto("/masuk?tujuan=screening");
   await page.getByRole("radio", { name: "Ya", exact: true }).check();
+  const detail = "Sekitar satu bulan";
+  await page.getByRole("textbox").fill(detail);
+  await page.getByRole("button", { name: "Lanjut", exact: true }).click();
   await page.getByRole("button", { name: "Masuk", exact: true }).click();
-  await page.getByRole("button", { name: "Warga", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Masuk sebagai Warga" })).toBeVisible();
+  await page.goBack();
+  await expect(page.getByText(/Pertanyaan 2 dari/)).toBeVisible();
+  await page.getByRole("button", { name: "Kembali", exact: true }).click();
+  await expect(page.getByRole("textbox")).toHaveValue(detail);
+  await page.getByRole("button", { name: "Masuk", exact: true }).click();
+  await page.getByRole("button", { name: "Coba dengan akun contoh" }).click();
   await expect(page.getByText(/Pertanyaan 2 dari/)).toBeVisible();
   await page.getByRole("button", { name: "Kembali", exact: true }).click();
   await expect(page.getByRole("radio", { name: "Ya", exact: true })).toBeChecked();
+  await expect(page.getByRole("textbox")).toHaveValue(detail);
 });

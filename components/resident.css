@@ -134,6 +134,7 @@
 
 .resident-section-head {
   align-items: start;
+  flex-wrap: wrap;
 }
 
 .resident-section-head > div,
@@ -233,6 +234,45 @@
   border-radius: 0;
   border-top: 1px solid var(--line);
   padding-inline: 0;
+}
+
+.resident-history-item {
+  display: grid;
+  gap: 8px;
+  padding-block: 12px;
+}
+
+.resident-history-item + .resident-history-item {
+  border-block-start: 1px solid var(--line);
+}
+
+.resident-disclosure summary {
+  align-content: center;
+  border-radius: 8px;
+  color: var(--brand-strong);
+  cursor: pointer;
+  font-size: .86rem;
+  font-weight: 750;
+  min-height: 44px;
+  width: fit-content;
+}
+
+.resident-screening-answers {
+  display: grid;
+  font-size: .9rem;
+  gap: 12px;
+  margin: 4px 0 0;
+}
+
+.resident-screening-answers dd {
+  font-weight: 700;
+  margin: 4px 0 0;
+}
+
+.resident-screening-answers dd p {
+  font-weight: 500;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
 }
 
 .resident-stack,
@@ -338,7 +378,7 @@
   gap: 7px;
 }
 
-.resident-control :is(input, select) {
+.resident-control :is(input, select, textarea) {
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: 12px;
@@ -350,6 +390,12 @@
   padding: 10px 13px;
   width: 100%;
 }
+
+.resident-control textarea { resize: vertical; }
+
+.resident-control [aria-invalid="true"] { border-color: var(--danger); }
+
+.resident-screening-detail { display: grid; gap: 6px; }
 
 .resident-code-form {
   align-items: end;
@@ -460,6 +506,7 @@
 }
 
 .resident-day.taken,
+.resident-day.ready,
 .resident-legend-square.taken {
   background: var(--brand-soft);
   border-color: var(--brand-soft);
@@ -485,7 +532,7 @@
 }
 .resident-legend span { display: inline-flex; align-items: center; gap: 4px; }
 .resident-legend svg { color: var(--brand-strong); }
-.resident-legend span:last-child svg { color: var(--warn); }
+.resident-legend .resident-legend-attn svg { color: var(--warn); }
 .resident-day.current { font-weight: 800; text-decoration: underline; text-underline-offset: 2px; }
 .resident-day[data-selected='true'] .resident-day-symbol { color: var(--surface); }
 
@@ -508,6 +555,43 @@
 
 .resident-calendar-action > .button {
   justify-self: start;
+}
+
+.resident-date-video {
+  border-block-start: 1px solid var(--line);
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  padding-block-start: 16px;
+}
+
+.resident-date-video h3 {
+  align-items: center;
+  display: flex;
+  gap: 7px;
+}
+
+.resident-date-video h3 svg { color: var(--brand-strong); }
+
+.resident-date-video input[type="file"] { font-size: .88rem; }
+
+.resident-date-video input[type="file"]::file-selector-button {
+  background: var(--brand-soft);
+  border: 0;
+  border-radius: 6px;
+  color: var(--brand-strong);
+  cursor: pointer;
+  font: inherit;
+  margin-inline-end: 8px;
+  padding: 4px 8px;
+}
+
+.resident-date-video video {
+  aspect-ratio: 16 / 9;
+  background: var(--ink);
+  border-radius: 10px;
+  max-height: 245px;
+  width: 100%;
 }
 
 .resident-panel :focus-visible {
@@ -586,6 +670,42 @@
   color: var(--warn) !important;
   padding: 10px 12px;
 }
+
+.resident p.resident-ready {
+  background: var(--green-soft);
+  border-radius: 12px;
+  color: var(--green);
+  padding: 10px 12px;
+}
+
+.resident-contact-status,
+.resident-report {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+
+.resident-contact-status + .resident-contact-status,
+.resident-report + .resident-report {
+  border-block-start: 1px solid var(--line);
+  margin-block-start: 12px;
+  padding-block-start: 12px;
+}
+
+.resident-contact-status > a {
+  justify-self: start;
+  margin-inline-start: -8px;
+  text-decoration: none;
+}
+
+.resident-report { gap: 5px; }
+
+.resident-report-symptoms {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.resident-report-form { margin-block-start: 6px; }
 
 .resident-care-dates {
   display: grid;
