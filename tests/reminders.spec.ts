@@ -31,6 +31,16 @@ test("appointment reminders open on H-3 and H-1 with separate read identities", 
   ]);
 });
 
+test("a newly scheduled appointment posts only reminders due since booking", () => {
+  const scheduledAt = "2026-12-09T18:30:00.000Z";
+  const now = new Date("2026-12-09T19:00:00.000Z");
+  const reminders = (date: string) => upcomingCareReminders([caseWithDose], [visit({ date, scheduleChangedAt: scheduledAt })], now)
+    .filter(({ kind }) => kind === "appointment").map(({ id }) => id);
+
+  expect(reminders("2026-12-11")).toEqual(["appointment-2-20-1-2026-12-11-10:00-h1"]);
+  expect(reminders("2026-12-10")).toEqual([]);
+});
+
 test("rescheduling announces the new visit and skips reminder dates already past", () => {
   const changed = visit({ scheduleVersion: 2, scheduleChangedAt: "2026-12-09T02:00:00.000Z", notes: "Jadwal kontrol telah diubah.\nLokasi: Puskesmas Driyorejo" });
   const after = (iso: string, appointment: Appointment = changed) => upcomingCareReminders([caseWithDose], [appointment], new Date(iso))

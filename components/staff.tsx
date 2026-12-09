@@ -648,6 +648,10 @@ function ContactLinks({
 }) {
   const candidates = cases.filter((item) => item.kind === "patient" && item.person.villageId === record.person.villageId &&
     item.person.nik !== record.person.nik);
+  const canLinkPatient = canManage && record.linked && cases.some((patient) =>
+    patient.id === record.convertedCaseId && patient.kind === "patient" && !patient.linked &&
+    patient.person.nik === record.person.nik && patient.person.phone === record.person.phone &&
+    patient.person.villageId === record.person.villageId);
   return (
     <Panel title="Kaitan kontak erat">
       <dl className="staff-facts">
@@ -678,6 +682,10 @@ function ContactLinks({
             </StaffForm>
           </details>
         </>
+      )}
+      {canLinkPatient && (
+        <StaffForm label="Tautkan rekam pasien" success="Rekam pasien sudah terhubung."
+          onSave={() => submit("link-contact", { caseId: record.id })} />
       )}
       {canManage && <details>
         <summary className="staff-detail-toggle">Ubah pasien sumber</summary>

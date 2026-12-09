@@ -33,17 +33,17 @@ export function upcomingCareReminders(cases: ReminderCase[], appointments: Appoi
   for (const visit of appointments) {
     if (visit.status !== "scheduled" || visit.date < today || !appointmentCaseIds.has(visit.caseId)) continue;
     const { location, rescheduled, text } = readAppointmentNotes(visit.notes);
-    const changedDay = visit.scheduleChangedAt ? localDay(new Date(visit.scheduleChangedAt)) : null;
+    const scheduleDay = visit.scheduleChangedAt ? localDay(new Date(visit.scheduleChangedAt)) : null;
     const schedule = `Kontrol ${displayDay(visit.date)} pukul ${visit.time} WIB${location ? " di " + location : ""}.`;
     const reminder = { kind: "appointment" as const, caseId: visit.caseId, date: visit.date };
     const key = `appointment-${visit.caseId}-${visit.id}-${visit.scheduleVersion}-${visit.date}-${visit.time}`;
-    if (rescheduled || changedDay) {
+    if (rescheduled || visit.scheduleVersion > 1) {
       reminders.push({ ...reminder, id: `${key}-changed`, title: "Jadwal kontrol diubah",
         message: [schedule, text].filter(Boolean).join(" ") });
     }
     for (const days of [3, 1]) {
       const dueDate = offsetDays(visit.date, -days);
-      if (dueDate <= today && (!changedDay || dueDate >= changedDay)) {
+      if (dueDate <= today && (!scheduleDay || dueDate >= scheduleDay)) {
         reminders.push({ ...reminder, id: `${key}-h${days}`, title: `Jadwal kontrol Anda · H-${days}`,
           message: [schedule, text].filter(Boolean).join(" ") });
       }

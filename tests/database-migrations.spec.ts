@@ -164,3 +164,37 @@ test("upgrades old SQLite while preserving screening, patient, contact and visit
     fixture.dispose();
   }
 });
+
+test("an old medication activation without a recorded dose migrates as pending", async () => {
+  const fixture = temporaryDatabase();
+  try {
+    const legacy = openLocalDatabase(fixture.filename);
+    try {
+      await legacyFixture(legacy);
+      await legacy.prepare("DELETE FROM doses WHERE case_id = 11").run();
+      await legacy.prepare(`
+        INSERT INTO care_cases (id,user_id,kind,name,nik,gender,phone,address,village_id,status,assessment,start_date,end_date,activated_on,created_at)
+        SELECT 14,user_id,kind,name,'0000000000000003',gender,phone,address,village_id,status,assessment,start_date,end_date,activated_on,created_at
+        FROM care_cases WHERE id = 11
+      `).run();
+      await legacy.prepare("UPDATE followups SET case_id = 14 WHERE case_id = 11").run();
+    } finally {
+      legacy.close();
+    }
+    await withDatabase(async (db) => {
+      expect(await db.prepare(`
+        SELECT t.status,t.first_dose_on,t.activated_on,t.start_date,t.end_date,c.status AS case_status
+        FROM treatment_courses t JOIN care_cases c ON c.id = t.case_id WHERE c.id = 11
+      `).get()).toMatchObject({
+        status: "pending", first_dose_on: null, activated_on: "2026-01-04", case_status: "pending",
+        start_date: "2026-01-04", end_date: "2026-06-20",
+      });
+      expect(await db.prepare("SELECT status,first_dose_on FROM treatment_courses WHERE case_id = 14").get())
+        .toMatchObject({ status: "active", first_dose_on: "2026-01-04" });
+      expect(await db.prepare("SELECT status FROM appointments WHERE case_id = 11").get()).toMatchObject({ status: "attended" });
+      expect(await db.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
+    });
+  } finally {
+    fixture.dispose();
+  }
+});

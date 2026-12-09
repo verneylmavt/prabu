@@ -121,3 +121,30 @@ test("the role chooser is visible while workspace data loads", async ({ page }) 
     release();
   }
 });
+
+test("retrying a failed workspace load keeps the guest screening draft", async ({ page }) => {
+  await page.goto("/masuk?tujuan=screening");
+  await page.getByRole("radio", { name: "Ya", exact: true }).check();
+  const detail = "Batuk berdahak selama satu bulan.";
+  await page.getByRole("textbox").fill(detail);
+  await page.getByRole("button", { name: "Lanjut", exact: true }).click();
+
+  await page.route("**/api/workspace", async (route) => {
+    if (route.request().method() === "GET") await route.abort("failed");
+    else await route.continue();
+  });
+  await page.getByRole("button", { name: "Masuk", exact: true }).click();
+  const retry = page.getByRole("button", { name: "Muat ulang", exact: true });
+  await expect(retry).toBeVisible();
+  await page.unroute("**/api/workspace");
+
+  const workspaceLoaded = page.waitForResponse((response) =>
+    response.url().endsWith("/api/workspace") && response.request().method() === "GET" && response.ok());
+  await retry.click();
+  await workspaceLoaded;
+  await page.getByRole("button", { name: "Coba dengan akun contoh" }).click();
+  await expect(page.getByText("Pertanyaan 2 dari 9", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Kembali", exact: true }).click();
+  await expect(page.getByRole("radio", { name: "Ya", exact: true })).toBeChecked();
+  await expect(page.getByRole("textbox")).toHaveValue(detail);
+});

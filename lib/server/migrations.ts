@@ -125,6 +125,32 @@ const migrations = [
       );
     `,
   },
+  {
+    version: 4,
+    sql: `
+      ALTER TABLE treatment_courses ADD COLUMN planned_start_date TEXT;
+      ALTER TABLE treatment_courses ADD COLUMN planned_end_date TEXT;
+      UPDATE treatment_courses SET planned_start_date = start_date, planned_end_date = end_date;
+
+      -- The original app marked a course active at code activation, even when no dose had been recorded.
+      UPDATE treatment_courses AS t SET status = 'pending', first_dose_on = NULL
+      WHERE t.closed_at IS NULL AND t.status = 'active' AND t.completed_on IS NULL
+        AND t.activated_on IS NOT NULL AND t.first_dose_on = t.start_date
+        AND EXISTS (SELECT 1 FROM care_cases c WHERE c.id = t.case_id AND c.archived_at IS NULL)
+        AND NOT EXISTS (SELECT 1 FROM course_doses d WHERE d.course_id = t.id)
+        AND NOT EXISTS (SELECT 1 FROM doses d WHERE d.case_id = t.case_id AND (d.course_id = t.id OR d.course_id IS NULL))
+        AND NOT EXISTS (SELECT 1 FROM dose_verifications v WHERE v.course_id = t.id)
+        AND NOT EXISTS (SELECT 1 FROM followups f WHERE f.case_id = t.case_id AND (f.course_id = t.id OR f.course_id IS NULL))
+        AND NOT EXISTS (SELECT 1 FROM medication_videos v WHERE v.course_id = t.id)
+        AND NOT EXISTS (SELECT 1 FROM side_effect_reports r WHERE r.case_id = t.case_id AND (r.course_id = t.id OR r.course_id IS NULL));
+
+      UPDATE care_cases AS c SET status = 'pending'
+      WHERE c.archived_at IS NULL AND c.status = 'active' AND c.completed_on IS NULL AND EXISTS (
+        SELECT 1 FROM treatment_courses t WHERE t.case_id = c.id AND t.closed_at IS NULL
+          AND t.status = 'pending' AND t.activated_on IS NOT NULL AND t.first_dose_on IS NULL
+      );
+    `,
+  },
 ];
 
 // Initialization runs all pending migrations and their version markers in one write transaction.

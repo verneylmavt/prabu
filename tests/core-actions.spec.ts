@@ -232,3 +232,85 @@ test("stale control and side-effect forms cannot update a replacement record aft
   expect(current.appointments.find(({ id }) => id === replacement.visit.id)?.status).toBe("scheduled");
   expect(current.cases.find(({ id }) => id === caseId)?.sideEffects[0].status).toBe("pending");
 }));
+
+for (const { kind, lastDoseOffset } of [{ kind: "patient", lastDoseOffset: 179 }, { kind: "contact", lastDoseOffset: 89 }] as const) {
+  test(`${kind} starts on the first logged dose and switches to Mengulang at 00.00 WIB`, () => fixture(async (db, staff, resident) => {
+    const today = localDay();
+    const plannedStart = offsetDays(today, -2);
+    const code = "900018006";
+    await act(db, staff, `create-${kind}`, { ...person, confirmed: true });
+    const caseId = (await workspace(db, staff)).cases.find(({ person: owner }) => owner.nik === person.nik)!.id;
+    if (kind === "contact") await act(db, staff, "link-contact", { caseId });
+    await act(db, staff, "configure-treatment", { caseId, code, startDate: plannedStart });
+    await act(db, resident, "activate-treatment", { caseId, kind, code });
+    const read = async (now?: Date) => (await workspace(db, resident, now)).cases.find(({ id }) => id === caseId);
+    const midnightAfterFirstDose = new Date(`${offsetDays(today, 1)}T00:00:00+07:00`);
+    expect(await read()).toMatchObject({ status: "pending", firstDoseDate: null });
+    await act(db, resident, "log-dose", { caseId, date: today, taken: true });
+    expect(await read()).toMatchObject({ status: "active", firstDoseDate: today, endDate: offsetDays(today, lastDoseOffset) });
+    await act(db, resident, "log-dose", { caseId, date: today, taken: false });
+    expect(await read(midnightAfterFirstDose)).toMatchObject({
+      status: "pending", firstDoseDate: null, startDate: plannedStart, endDate: offsetDays(plannedStart, lastDoseOffset),
+      activated: true, doses: [], overdueDates: [],
+    });
+
+    await act(db, resident, "log-dose", { caseId, date: today, taken: true });
+    expect(await read(midnightAfterFirstDose)).toMatchObject({ status: "active", overdueDates: [] });
+    const midnightAfterMiss = new Date(`${offsetDays(today, 2)}T00:00:00+07:00`);
+    expect(await read(new Date(midnightAfterMiss.getTime() - 1))).toMatchObject({ status: "active", overdueDates: [] });
+    expect(await read(midnightAfterMiss)).toMatchObject({ status: "restart", overdueDates: [offsetDays(today, 1)] });
+  }));
+}
+
+test("conversion archives the TPT status that applied when the positive result paused tracking", () => fixture(async (db, staff, resident) => {
+  const today = localDay();
+  const firstDose = offsetDays(today, -2);
+  const code = "900018007";
+  await act(db, staff, "create-contact", person);
+  const contact = (await workspace(db, staff)).cases.find(({ person: owner }) => owner.nik === person.nik)!;
+  const caseId = contact.id;
+  await act(db, staff, "link-contact", { caseId });
+  await act(db, staff, "configure-treatment", { caseId, code, startDate: today });
+  await act(db, resident, "activate-treatment", { caseId, kind: "contact", code });
+  await act(db, resident, "log-dose", { caseId, date: today, taken: true });
+  await db.prepare("UPDATE treatment_courses SET first_dose_on = ?, start_date = ? WHERE id = ?").run(firstDose, firstDose, contact.courseId);
+  await db.prepare("INSERT INTO course_doses (course_id,date) VALUES (?,?)").run(contact.courseId, firstDose);
+  const read = async () => (await workspace(db, staff)).cases.find(({ id }) => id === caseId);
+  expect(await read()).toMatchObject({ status: "restart", overdueDates: [offsetDays(today, -1)] });
+  await act(db, staff, "update-contact", { caseId, assessment: "positive" });
+  await act(db, staff, "convert-contact", { caseId });
+  expect(await read()).toMatchObject({ converted: true, courseHistory: [{ status: "restart", firstDoseDate: firstDose }] });
+}));
+
+test("clearing the first dose preserves schedules written by the rollback version", () => fixture(async (db, staff, resident) => {
+  const today = localDay();
+  const plannedStart = offsetDays(today, -2);
+  const plannedEnd = offsetDays(plannedStart, 179);
+  const code = "900018008";
+  await act(db, staff, "create-patient", { ...person, confirmed: true });
+  const record = (await workspace(db, staff)).cases.find(({ person: owner }) => owner.nik === person.nik)!;
+  const caseId = record.id;
+  const courseId = record.courseId;
+  await act(db, staff, "configure-treatment", { caseId, code, startDate: plannedStart });
+  await act(db, resident, "activate-treatment", { caseId, kind: "patient", code });
+  const clearSavedPlan = db.prepare("UPDATE treatment_courses SET planned_start_date = NULL, planned_end_date = NULL WHERE id = ?");
+  const read = async () => (await workspace(db, resident)).cases.find(({ id }) => id === caseId);
+  await clearSavedPlan.run(courseId);
+  await act(db, resident, "log-dose", { caseId, date: today, taken: true });
+  await act(db, resident, "log-dose", { caseId, date: today, taken: false });
+  expect(await read()).toMatchObject({ status: "pending", startDate: plannedStart, endDate: plannedEnd });
+
+  const revisedStart = offsetDays(today, -1);
+  const revisedEnd = offsetDays(revisedStart, 179);
+  await db.prepare("UPDATE treatment_courses SET start_date = ?, end_date = ? WHERE id = ?").run(revisedStart, revisedEnd, courseId);
+  await act(db, resident, "log-dose", { caseId, date: today, taken: true });
+  await act(db, resident, "log-dose", { caseId, date: today, taken: false });
+  expect(await read()).toMatchObject({ status: "pending", startDate: revisedStart, endDate: revisedEnd });
+
+  await act(db, resident, "log-dose", { caseId, date: today, taken: true });
+  await clearSavedPlan.run(courseId);
+  await act(db, resident, "log-dose", { caseId, date: today, taken: false });
+  expect(await read()).toMatchObject({ status: "pending", startDate: today, endDate: offsetDays(today, 179), activated: true });
+  await act(db, resident, "log-dose", { caseId, date: today, taken: true });
+  expect(await read()).toMatchObject({ status: "active", firstDoseDate: today });
+}));

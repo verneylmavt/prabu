@@ -7,7 +7,7 @@ import { demoEmail, demoEnabled } from "./database";
 import { personFields, workspace } from "./workspace";
 import {
   activateCourse, canManageTreatment, canTrackMedication, careRecord, configureCourse, deleteCase,
-  finishCourse, logDose, newCourse, recordDoseVerification, restartCourse,
+  finishCourse, logDose, newCourse, pauseCourse, recordDoseVerification, restartCourse,
 } from "./care-actions";
 import { ActionError } from "./action-validation";
 
@@ -420,9 +420,18 @@ async function staffAction(db: Database, action: string, data: Payload, user: Us
       const account = await matchingResident(db, record);
       if (!account) throw new ActionError("NIK, nomor telepon, dan desa harus cocok dengan akun Warga.", 409);
       const userId = Number(account.id);
-      if (record.userId === userId) return;
-      if (record.userId) throw new ActionError("Kontak ini sudah terhubung ke akun Warga.", 409);
-      await db.prepare("UPDATE care_cases SET user_id = ?, email = ? WHERE id = ?").run(userId, String(account.email), record.id);
+      const email = String(account.email);
+      if (record.userId !== userId) {
+        if (record.userId !== null) throw new ActionError("Kontak ini sudah terhubung ke akun Warga.", 409);
+        await db.prepare("UPDATE care_cases SET user_id = ?, email = ? WHERE id = ?").run(userId, email, record.id);
+      }
+      if (record.convertedCaseId !== null) {
+        await db.prepare(`
+          UPDATE care_cases SET user_id = ?, email = ?
+          WHERE id = ? AND kind = 'patient' AND archived_at IS NULL AND user_id IS NULL
+            AND nik = ? AND phone = ? AND village_id = ?
+        `).run(userId, email, record.convertedCaseId, record.nik, record.phone, record.villageId);
+      }
       return;
     }
     case "link-contact-source": {
@@ -437,6 +446,7 @@ async function staffAction(db: Database, action: string, data: Payload, user: Us
       const record = await contactRecord(db, id(data.caseId));
       const assessment = choice(data.assessment, assessments, "Hasil pemeriksaan");
       if (assessment !== "positive") canManageTreatment(record);
+      if (assessment === "positive" && record.assessment !== "positive") await pauseCourse(db, record, localDay());
       await db.prepare("UPDATE care_cases SET assessment = ?, notes = COALESCE(?, notes) WHERE id = ?").run(assessment, note(data.notes), record.id);
       return;
     }
@@ -477,13 +487,14 @@ async function staffAction(db: Database, action: string, data: Payload, user: Us
       if (!record.courseId) throw new ActionError("Perawatan ini tidak memiliki jadwal aktif.", 409);
       const date = day(data.date, "Tanggal kontrol");
       const time = clock(data.time);
-      if (date < localDay()) throw new ActionError("Jadwal baru harus pada hari ini atau setelahnya.");
+      const scheduledAt = new Date();
+      if (date < localDay(scheduledAt)) throw new ActionError("Jadwal baru harus pada hari ini atau setelahnya.");
       if (await db.prepare("SELECT 1 FROM appointments WHERE course_id = ? AND date = ? AND time = ? AND status = 'scheduled'")
         .get(record.courseId, date, time)) {
         throw new ActionError("Jadwal kontrol tersebut sudah ada.", 409);
       }
-      await db.prepare("INSERT INTO appointments (case_id,course_id,date,time,notes) VALUES (?,?,?,?,?)")
-        .run(record.id, record.courseId, date, time, note(data.notes) ?? "");
+      await db.prepare("INSERT INTO appointments (case_id,course_id,date,time,notes,schedule_changed_at) VALUES (?,?,?,?,?,?)")
+        .run(record.id, record.courseId, date, time, note(data.notes) ?? "", scheduledAt.toISOString());
       return;
     }
     case "update-appointment": {

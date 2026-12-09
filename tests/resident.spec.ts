@@ -192,12 +192,22 @@ test("linked contacts see separate statuses, can record treatment, and keep TPT 
 
     await action(staff, "update-contact", { caseId, assessment: "negative" });
     const treatmentNote = "Catatan periode TPT untuk pengujian";
-    await action(staff, "configure-treatment", { caseId, code, startDate: yesterday, notes: treatmentNote });
     const booked = await action(staff, "create-appointment", { caseId, date: tomorrow, time: "08:30", notes: "Lokasi: Ruang TPT\nKontrol TPT QA" });
     const appointmentId = booked.appointments.find((entry) => entry.caseId === caseId)!.id;
+
+    await page.goto("/ruang");
+    const reminders = page.getByRole("region", { name: "Pengingat", exact: true });
+    const readChange = reminders.getByRole("button", { name: /^Tandai dibaca: Jadwal kontrol diubah/ });
+    await expect(reminders.getByRole("heading", { name: "Jadwal kontrol Anda · H-1", exact: true })).toBeVisible();
+    await expect(reminders.getByRole("heading", { name: "Jadwal kontrol Anda · H-3", exact: true })).toHaveCount(0);
+    await expect(readChange).toHaveCount(0);
+    await expect(page.getByText("Pukul 08.30 WIB", { exact: true })).toBeVisible();
+    await expect(page.getByText("Dijadwalkan ulang", { exact: true })).toHaveCount(0);
+
+    await action(staff, "configure-treatment", { caseId, code, startDate: yesterday, notes: treatmentNote });
     await action(staff, "update-appointment", { appointmentId, status: "scheduled", time: "09:15" });
 
-    await page.reload();
+    await page.goto("/ruang?tab=contacts");
     await expect(contactStatus.getByText("Hasil negatif", { exact: true })).toBeVisible();
     await expect(contactStatus.getByText("Menunggu aktivasi", { exact: true })).toBeVisible();
     const codeInput = page.getByLabel("Nomor Obat", { exact: true });
@@ -216,8 +226,6 @@ test("linked contacts see separate statuses, can record treatment, and keep TPT 
     await expect(page.getByText("Dijadwalkan ulang", { exact: true })).toBeVisible();
 
     await page.goto("/ruang");
-    const reminders = page.getByRole("region", { name: "Pengingat", exact: true });
-    const readChange = reminders.getByRole("button", { name: /^Tandai dibaca: Jadwal kontrol diubah/ });
     await expect(readChange).toBeVisible();
     await readChange.click();
     await expect(readChange).toHaveCount(0);

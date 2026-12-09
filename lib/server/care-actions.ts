@@ -18,6 +18,8 @@ export type CareRecord = Person & {
   courseId: number | null;
   startDate: string | null;
   endDate: string | null;
+  plannedStartDate: string | null;
+  plannedEndDate: string | null;
   activatedOn: string | null;
   firstDoseOn: string | null;
 };
@@ -29,6 +31,7 @@ export async function careRecord(db: Database, caseId: number): Promise<CareReco
     SELECT c.id,c.user_id AS userId,c.kind,c.assessment,c.code,c.source_case_id AS sourceCaseId,
       c.converted_case_id AS convertedCaseId,c.converted_at AS convertedAt,c.created_at AS createdAt,${personFields("c")},
       COALESCE(t.status,c.status) AS status,t.id AS courseId,t.start_date AS startDate,t.end_date AS endDate,
+      t.planned_start_date AS plannedStartDate,t.planned_end_date AS plannedEndDate,
       t.activated_on AS activatedOn,t.first_dose_on AS firstDoseOn
     FROM care_cases c LEFT JOIN treatment_courses t ON t.case_id = c.id AND t.closed_at IS NULL
     WHERE c.id = ? AND c.archived_at IS NULL
@@ -60,10 +63,12 @@ export async function newCourse(db: Database, caseId: number, schedule?: {
   activatedOn: string | null;
   notes: string | null;
 }) {
+  const startDate = schedule?.startDate ?? null;
+  const endDate = schedule?.endDate ?? null;
   return await db.prepare(`
-    INSERT INTO treatment_courses (case_id,start_date,end_date,activated_on,treatment_notes,created_at)
-    VALUES (?,?,?,?,?,?)
-  `).run(caseId, schedule?.startDate ?? null, schedule?.endDate ?? null, schedule?.activatedOn ?? null,
+    INSERT INTO treatment_courses (case_id,start_date,end_date,planned_start_date,planned_end_date,activated_on,treatment_notes,created_at)
+    VALUES (?,?,?,?,?,?,?,?)
+  `).run(caseId, startDate, endDate, startDate, endDate, schedule?.activatedOn ?? null,
     schedule?.notes ?? "", new Date().toISOString());
 }
 
@@ -78,8 +83,11 @@ export async function configureCourse(db: Database, record: CareRecord, code: st
   }
   const endDate = record.firstDoseOn ? record.endDate : endOfCourse(record.kind, startDate);
   await db.prepare(`
-    UPDATE treatment_courses SET start_date = ?, end_date = ?, treatment_notes = COALESCE(?, treatment_notes) WHERE id = ?
-  `).run(startDate, endDate, notes, record.courseId);
+    UPDATE treatment_courses SET start_date = ?, end_date = ?,
+      planned_start_date = CASE WHEN first_dose_on IS NULL THEN ? ELSE planned_start_date END,
+      planned_end_date = CASE WHEN first_dose_on IS NULL THEN ? ELSE planned_end_date END,
+      treatment_notes = COALESCE(?, treatment_notes) WHERE id = ?
+  `).run(startDate, endDate, startDate, endDate, notes, record.courseId);
   await db.prepare(`
     UPDATE care_cases SET code = ?, start_date = ?, end_date = ?, treatment_notes = COALESCE(?, treatment_notes) WHERE id = ?
   `).run(code, startDate, endDate, notes, record.id);
@@ -125,6 +133,23 @@ async function refreshRunningCourse(db: Database, caseId: number, courseId: numb
   await db.prepare("UPDATE care_cases SET status = ? WHERE id = ?").run(status, caseId);
 }
 
+export async function pauseCourse(db: Database, record: CareRecord, today: string) {
+  if (record.courseId && record.firstDoseOn && record.endDate && record.status !== "completed") {
+    await refreshRunningCourse(db, record.id, record.courseId, record.firstDoseOn, record.endDate, today);
+  }
+}
+
+async function hasCourseActivity(db: Database, courseId: number) {
+  return Boolean(await db.prepare(`
+    SELECT 1 FROM course_doses WHERE course_id = ?
+    UNION ALL SELECT 1 FROM dose_verifications WHERE course_id = ?
+    UNION ALL SELECT 1 FROM followups WHERE course_id = ?
+    UNION ALL SELECT 1 FROM side_effect_reports WHERE course_id = ?
+    UNION ALL SELECT 1 FROM medication_videos WHERE course_id = ?
+    LIMIT 1
+  `).get(courseId, courseId, courseId, courseId, courseId));
+}
+
 export async function logDose(db: Database, record: CareRecord, date: string, taken: boolean, today: string) {
   canTrackMedication(record);
   const { id: caseId, courseId, startDate, endDate, firstDoseOn } = record;
@@ -146,8 +171,10 @@ export async function logDose(db: Database, record: CareRecord, date: string, ta
   const actualStart = firstDoseOn ?? date;
   const actualEnd = firstDoseOn ? endDate : endOfCourse(record.kind, date);
   if (!firstDoseOn) {
-    await db.prepare("UPDATE treatment_courses SET first_dose_on = ?, start_date = ?, end_date = ? WHERE id = ?")
-      .run(actualStart, actualStart, actualEnd, courseId);
+    await db.prepare(`
+      UPDATE treatment_courses SET planned_start_date = ?, planned_end_date = ?, first_dose_on = ?, start_date = ?, end_date = ?
+      WHERE id = ?
+    `).run(startDate, endDate, actualStart, actualStart, actualEnd, courseId);
     await db.prepare("UPDATE care_cases SET start_date = ?, end_date = ? WHERE id = ?").run(actualStart, actualEnd, caseId);
   }
   if (taken) {
@@ -157,6 +184,17 @@ export async function logDose(db: Database, record: CareRecord, date: string, ta
     await db.prepare("DELETE FROM course_doses WHERE course_id = ? AND date = ?").run(courseId, date);
     await db.prepare("DELETE FROM doses WHERE case_id = ? AND date = ? AND (course_id IS NULL OR course_id = ?)")
       .run(caseId, date, courseId);
+    if (date === firstDoseOn && !await hasCourseActivity(db, courseId)) {
+      const plannedStartDate = record.plannedStartDate ?? startDate;
+      const plannedEndDate = record.plannedEndDate ?? endDate;
+      await db.prepare(`
+        UPDATE treatment_courses SET status = 'pending', first_dose_on = NULL, start_date = ?, end_date = ?,
+          planned_start_date = ?, planned_end_date = ? WHERE id = ?
+      `).run(plannedStartDate, plannedEndDate, plannedStartDate, plannedEndDate, courseId);
+      await db.prepare("UPDATE care_cases SET status = 'pending', start_date = ?, end_date = ? WHERE id = ?")
+        .run(plannedStartDate, plannedEndDate, caseId);
+      return;
+    }
   }
   await refreshRunningCourse(db, caseId, courseId, actualStart, actualEnd, today);
 }

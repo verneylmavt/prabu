@@ -34,6 +34,7 @@ export function Access({ destination, mode, draft, role, canRecover, demoAvailab
   const startScreening = destination === "screening" && !registering && mode !== "login";
   const roleLabel = accessRoles.find((entry) => entry.role === role)?.label;
   const [workspace, setWorkspace] = useState<Workspace | null>(null);
+  const [workspaceRetry, setWorkspaceRetry] = useState(0);
   const [initialError, setInitialError] = useState("");
   const [error, setError] = useState("");
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
@@ -54,7 +55,7 @@ export function Access({ destination, mode, draft, role, canRecover, demoAvailab
       if (current) setInitialError(cause.message);
     });
     return () => { current = false; };
-  }, [destination, draft, router]);
+  }, [destination, draft, router, workspaceRetry]);
 
   async function authenticate(action: "login" | "register" | "demo", fields: Record<string, unknown>) {
     if (pending) return;
@@ -102,7 +103,10 @@ export function Access({ destination, mode, draft, role, canRecover, demoAvailab
   const retry = initialError && (
     <div className="account-retry">
       <p className="form-message error" role="alert">{initialError}</p>
-      <button type="button" className="button button-secondary" onClick={() => window.location.reload()}>Muat ulang</button>
+      <button type="button" className="button button-secondary" onClick={() => {
+        setInitialError("");
+        setWorkspaceRetry((attempt) => attempt + 1);
+      }}>Muat ulang</button>
     </div>
   );
 
@@ -112,7 +116,9 @@ export function Access({ destination, mode, draft, role, canRecover, demoAvailab
         <header className="account-intro">
           <Link className="account-back" href="/"><ArrowLeft size={16} aria-hidden="true" /> Beranda</Link>
           <h1 id="guest-screening-title">Skrining mandiri</h1>
-          <p>Jawab pertanyaan tentang gejala Anda. Setelah itu, masuk atau daftar untuk mengirim jawaban ke Puskesmas.</p>
+          <p>{demoAvailable
+            ? "Ini versi demo. Gunakan data fiktif. Masuk atau daftar untuk mengirim jawaban ke Puskesmas."
+            : "Jawab pertanyaan tentang gejala Anda. Setelah itu, masuk atau daftar untuk mengirim jawaban ke Puskesmas."}</p>
         </header>
         {retry || (workspace
           ? <ScreeningForm workspace={workspace} draftAnswers={getGuestScreeningDraft()} guestContinue={(answers) => {
