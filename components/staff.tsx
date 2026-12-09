@@ -971,7 +971,7 @@ function SideEffects({ record, canManage, submit }: { record: CareCase; canManag
   );
 }
 
-function TreatmentHistory({ courses, canManage }: { courses: CourseHistory[]; canManage: boolean }) {
+function TreatmentHistory({ courses, canManage, videoEnabled }: { courses: CourseHistory[]; canManage: boolean; videoEnabled: boolean }) {
   return (
     <Panel title="Riwayat pengobatan">
       {courses.map((course) => {
@@ -994,10 +994,10 @@ function TreatmentHistory({ courses, canManage }: { courses: CourseHistory[]; ca
               <ul className="staff-history-dates">{course.missedDates.map((date) => <li key={date}>{formatDate(date)}</li>)}</ul>
             </section>}
             <section><h3 className="staff-subheading">Riwayat kontrol</h3><AppointmentList appointments={course.appointments} /></section>
-            <details>
+            {videoEnabled && <details>
               <summary className="staff-detail-toggle">Video minum obat</summary>
               <MedicationVideos doses={course.doses} videos={course.videos} canManage={canManage} />
-            </details>
+            </details>}
           </details>
         );
       })}
@@ -1006,11 +1006,11 @@ function TreatmentHistory({ courses, canManage }: { courses: CourseHistory[]; ca
 }
 
 function CaseDetails({
-  record, cases, appointments, villages, today, villageName, canManage, submit,
+  record, cases, appointments, villages, today, villageName, canManage, videoEnabled, submit,
   onBack, onOpen, onDelete, onAddContact,
 }: {
   record: CareCase; cases: CareCase[]; appointments: Appointment[]; villages: Village[]; today: string; villageName: string;
-  canManage: boolean; submit: Submit; onBack: () => void; onOpen: (target: RecordTarget) => void;
+  canManage: boolean; videoEnabled: boolean; submit: Submit; onBack: () => void; onOpen: (target: RecordTarget) => void;
   onDelete: () => void; onAddContact: () => void;
 }) {
   const isPatient = record.kind === "patient";
@@ -1055,9 +1055,9 @@ function CaseDetails({
         {(datesForDoseReview(record).length > 0 || record.followups.length > 0) && (
           <Adherence record={record} canManage={canManage} submit={submit} />
         )}
-        {!record.converted && <Panel title="Video minum obat"><MedicationVideos doses={record.doses} videos={record.videos} canManage={canManage} /></Panel>}
+        {videoEnabled && !record.converted && <Panel title="Video minum obat"><MedicationVideos doses={record.doses} videos={record.videos} canManage={canManage} /></Panel>}
         <SideEffects record={record} canManage={canManage} submit={submit} />
-        {record.courseHistory.length > 0 && <TreatmentHistory courses={record.courseHistory} canManage={canManage} />}
+        {record.courseHistory.length > 0 && <TreatmentHistory courses={record.courseHistory} canManage={canManage} videoEnabled={videoEnabled} />}
       </div>
       {canManage && <DeleteCase record={record} onDelete={async () => {
         await submit("delete-case", { caseId: record.id, createdAt: record.createdAt });
@@ -1212,7 +1212,7 @@ export function StaffWorkspace({
           onOpen={open} onArchive={() => onRemove("Data telah diarsipkan.")} />}
         {record && <CaseDetails key={"case-" + record.id} record={record} cases={workspace.cases} villages={workspace.villages} today={workspace.today}
           appointments={workspace.appointments.filter((appointment) => appointment.caseId === record.id)}
-          villageName={villageName(record.person.villageId)} canManage={canManage} submit={submitAction} onBack={back}
+          villageName={villageName(record.person.villageId)} canManage={canManage} videoEnabled={workspace.videoEnabled} submit={submitAction} onBack={back}
           onOpen={open} onDelete={() => onRemove("Rekam perawatan telah dihapus.")} onAddContact={() => setNewRecord(record.id)} />}
       </div>
     );

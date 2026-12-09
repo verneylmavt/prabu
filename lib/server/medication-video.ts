@@ -54,6 +54,10 @@ function videoStorage(): Storage | undefined {
   if (directory) return { localDirectory: path.resolve(/* turbopackIgnore: true */ directory) };
 }
 
+export function medicationVideoEnabled(): boolean {
+  return Boolean(videoStorage());
+}
+
 function requireStorage() {
   const storage = videoStorage();
   if (!storage) throw new MedicationVideoError("Video belum tersedia di lingkungan ini.", 503);

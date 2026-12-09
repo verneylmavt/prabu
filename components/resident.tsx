@@ -674,12 +674,13 @@ function DateVideo({ caseId, courseId, date, video, canUpload, refreshWorkspace 
   );
 }
 
-export function DoseCalendar({ care, today, history, submitAction, refreshWorkspace }: {
+export function DoseCalendar({ care, today, history, submitAction, refreshWorkspace, videoEnabled = false }: {
   care: CareCase;
   today: string;
   history?: CourseHistory;
   submitAction?: SubmitAction;
   refreshWorkspace?: RefreshWorkspace;
+  videoEnabled?: boolean;
 }) {
   const course = history ?? care;
   const lastDay = history?.closedAt ? localDay(new Date(history.closedAt)) : care.completedDate;
@@ -703,7 +704,7 @@ export function DoseCalendar({ care, today, history, submitAction, refreshWorksp
   const taken = recorded.has(selected);
   const canBackfill = writable && !taken && selected < today && unlocked.has(selected);
   const canEditSelected = writable && ((selected === today && canRecordToday(care, today)) || canBackfill);
-  const canUpload = Boolean(refreshWorkspace) && !history && care.activated && !care.converted &&
+  const canUpload = videoEnabled && Boolean(refreshWorkspace) && !history && care.activated && !care.converted &&
     !needsClinicFollowup(care) && taken && !videoByDate.has(selected) && (!care.endDate || selected <= care.endDate);
   const monthMatches = selected.startsWith(month);
 
@@ -812,7 +813,7 @@ export function DoseCalendar({ care, today, history, submitAction, refreshWorksp
         ) : <p>Pilih tanggal untuk melihat catatan minum obat.</p>}
         <Feedback message={message} error={error} />
       </div>
-      {monthMatches && canRead(selected) && (
+      {videoEnabled && monthMatches && canRead(selected) && (
         <DateVideo
           key={selected}
           caseId={care.id}
@@ -911,6 +912,7 @@ function ActiveCare({
   history,
   submitAction,
   refreshWorkspace,
+  videoEnabled,
 }: {
   care: CareCase;
   today: string;
@@ -918,6 +920,7 @@ function ActiveCare({
   history?: CourseHistory;
   submitAction: SubmitAction;
   refreshWorkspace: RefreshWorkspace;
+  videoEnabled: boolean;
 }) {
   const course = history ?? care;
   const nextAppointments = [...(history?.appointments ?? appointments.filter((entry) => entry.caseId === care.id))]
@@ -932,7 +935,7 @@ function ActiveCare({
 
   return (
     <div className="resident-grid resident-care-layout">
-      <DoseCalendar care={care} today={today} history={history} submitAction={submitAction} refreshWorkspace={refreshWorkspace} />
+      <DoseCalendar care={care} today={today} history={history} submitAction={submitAction} refreshWorkspace={refreshWorkspace} videoEnabled={videoEnabled} />
       <div className="resident-stack">
         <section className="resident-panel">
           <div className="resident-section-head">
@@ -1087,6 +1090,7 @@ function Treatment({
           appointments={workspace.appointments}
           submitAction={submitAction}
           refreshWorkspace={refreshWorkspace}
+          videoEnabled={workspace.videoEnabled}
         />
       )}
     </div>

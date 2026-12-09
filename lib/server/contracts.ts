@@ -152,4 +152,5 @@ export interface Workspace {
   reminders: Reminder[];
   demoEnabled: boolean;
   recoveryEnabled: boolean;
+  videoEnabled: boolean;
 }

@@ -3,6 +3,7 @@ import { legacyQuestions, localDay, offsetDays, questions, villages } from "./ca
 import type { Appointment, CareCase, CourseHistory, Followup, MedicationVideo, Person, Screening, SideEffectReport, User, Workspace } from "./contracts";
 import { demoEnabled } from "./database";
 import { sessionHash } from "./credentials";
+import { medicationVideoEnabled } from "./medication-video";
 import { recoveryEnabled } from "./recovery";
 import { upcomingCareReminders } from "./reminders";
 
@@ -69,7 +70,7 @@ function daysWithoutDose(start: string, end: string, logged: Set<string>) {
   return dates;
 }
 
-async function listCare(db: Database, user: User, today: string): Promise<{ cases: CareCase[]; appointments: Appointment[] }> {
+async function listCare(db: Database, user: User, today: string, videoEnabled: boolean): Promise<{ cases: CareCase[]; appointments: Appointment[] }> {
   const [scope, ...values] = recordScope(user, "c.user_id", "c.village_id");
   const visible = `c.archived_at IS NULL ${scope}`;
   const rows = await db.prepare(`
@@ -107,11 +108,11 @@ async function listCare(db: Database, user: User, today: string): Promise<{ case
     FROM appointments a JOIN care_cases c ON c.id = a.case_id
     WHERE ${visible} ORDER BY a.date,a.time,a.id
   `).all(...values) as unknown as Appointment[];
-  const videos = await db.prepare(`
+  const videos = videoEnabled ? await db.prepare(`
     SELECT v.id,v.date,v.course_id AS courseId
     FROM medication_videos v JOIN care_cases c ON c.id = v.case_id
     WHERE v.uploaded_at IS NOT NULL AND ${visible} ORDER BY v.date
-  `).all(...values) as unknown as (Pick<MedicationVideo, "id" | "date"> & { courseId: number })[];
+  `).all(...values) as unknown as (Pick<MedicationVideo, "id" | "date"> & { courseId: number })[] : [];
   const reports = await db.prepare(`
     SELECT r.id,r.case_id AS caseId,r.onset_date AS onsetDate,r.symptoms,r.status,r.notes,r.submitted_at AS submittedAt
     FROM side_effect_reports r JOIN care_cases c ON c.id = r.case_id
@@ -192,13 +193,14 @@ async function listCare(db: Database, user: User, today: string): Promise<{ case
 
 export async function workspace(db: Database, user: User | null, now = new Date()): Promise<Workspace> {
   const today = localDay(now);
-  const { cases, appointments } = user ? await listCare(db, user, today) : { cases: [], appointments: [] };
+  const videoEnabled = medicationVideoEnabled();
+  const { cases, appointments } = user ? await listCare(db, user, today, videoEnabled) : { cases: [], appointments: [] };
   const reminders = user?.role === "resident" ? upcomingCareReminders(cases, appointments, now) : [];
   const read = reminders.length && user
     ? new Set((await db.prepare("SELECT reminder_id FROM read_reminders WHERE user_id = ?").all(user.id)).map((row) => row.reminder_id))
     : new Set();
   return {
-    user, today, cases, appointments, villages, questions, demoEnabled, recoveryEnabled: recoveryEnabled(),
+    user, today, cases, appointments, villages, questions, demoEnabled, videoEnabled, recoveryEnabled: recoveryEnabled(),
     screenings: user ? await listScreenings(db, user) : [],
     reminders: reminders.map((reminder) => ({ ...reminder, read: read.has(reminder.id) })),
   };

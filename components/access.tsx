@@ -129,7 +129,7 @@ export function Access({ destination, mode, draft, role, canRecover, demoAvailab
         <header className="account-intro">
           <Link className="account-back" href="/"><ArrowLeft size={16} aria-hidden="true" /> Beranda</Link>
           <h1 id="access-title">Masuk ke PRABU TB</h1>
-          <p>Pilih peran Anda untuk membuka layanan.</p>
+          <p>{demoAvailable ? "Ini versi demo. Gunakan akun contoh atau isi dengan data fiktif." : "Pilih peran Anda untuk membuka layanan."}</p>
         </header>
         <div className="account-roles" aria-label="Pilihan peran" role="group">
             {accessRoles.map(({ role: option, label, icon: Icon }) => {
@@ -157,7 +157,7 @@ export function Access({ destination, mode, draft, role, canRecover, demoAvailab
       <header className="account-intro">
         <Link className="account-back" href={back}><ArrowLeft size={16} aria-hidden="true" /> {destination === "screening" ? "Skrining mandiri" : "Pilih peran"}</Link>
         <h1 id="access-title">{registering ? "Daftar akun warga" : `Masuk sebagai ${roleLabel}`}</h1>
-        <p>{registering ? "Isi data diri agar petugas dapat menindaklanjuti skrining Anda." : "Gunakan email dan kata sandi akun Anda."}</p>
+        <p>{demoAvailable ? "Ini versi demo. Gunakan data fiktif." : registering ? "Isi data diri agar petugas dapat menindaklanjuti skrining Anda." : "Gunakan email dan kata sandi akun Anda."}</p>
       </header>
       <div className="account-body">
         {retry}
