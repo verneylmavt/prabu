@@ -1,10 +1,10 @@
 "use client";
 
-import { ArrowLeft, ArrowRight, Eye, EyeOff, ShieldCheck, UserRound, UsersRound } from "lucide-react";
+import { ArrowRight, Eye, EyeOff, ShieldCheck, UserRound, UsersRound } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
-import { AccessField, fieldMessage, type FieldErrors, validateAccessForm } from "@/components/access-fields";
+import { AccessField, AccountBackLink, fieldMessage, type FieldErrors, validateAccessForm } from "@/components/access-fields";
 import { accessHref } from "@/lib/access-route";
 import { ScreeningForm } from "@/components/resident";
 import { attachScreeningDraft, getGuestScreeningDraft, setScreeningDraft } from "@/lib/screening-draft";
@@ -17,6 +17,8 @@ const accessRoles = [
   { role: "kader", label: "Kader Desa", icon: UsersRound },
   { role: "staff", label: "Petugas PKM", icon: ShieldCheck },
 ] as const;
+
+const demoNotice = "Ini versi demo. Gunakan data fiktif.";
 
 type AccessProps = {
   destination: string | null;
@@ -63,11 +65,11 @@ export function Access({ destination, mode, draft, role, canRecover, demoAvailab
     setPending(action === "demo" ? String(fields.role) : action);
     try {
       const data = await loadWorkspace(action, fields);
-      if (!data.user) throw new Error("Sesi belum aktif. Silakan coba lagi.");
+      if (!data.user) throw new Error("Sesi belum aktif. Coba lagi.");
       if (destination === "screening" && data.user.role === "resident") attachScreeningDraft(draft, data.user.id);
       router.replace(data.user.role === "resident" ? residentDestination(destination) : "/ruang");
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Gagal masuk. Silakan coba lagi.");
+      setError(cause instanceof Error ? cause.message : "Gagal masuk. Coba lagi.");
       setPending(null);
     }
   }
@@ -114,16 +116,15 @@ export function Access({ destination, mode, draft, role, canRecover, demoAvailab
     return (
       <section className="account-sheet guest-screening" aria-labelledby="guest-screening-title">
         <header className="account-intro">
-          <div className="guest-screening-heading">
-            <Link className="account-back" href="/"><ArrowLeft size={19} aria-hidden="true" /><span>Beranda</span></Link>
+          <div className="account-heading">
+            <AccountBackLink href="/" label="Kembali ke Beranda" />
             <h1 id="guest-screening-title">Skrining mandiri</h1>
           </div>
-          <p>{demoAvailable
-            ? "Ini versi demo. Gunakan data fiktif. Masuk atau daftar untuk mengirim jawaban ke Puskesmas."
-            : "Jawab pertanyaan tentang gejala Anda. Setelah itu, masuk atau daftar untuk mengirim jawaban ke Puskesmas."}</p>
+          {demoAvailable && <p>{demoNotice}</p>}
         </header>
         {retry || (workspace
-          ? <ScreeningForm workspace={workspace} draftAnswers={getGuestScreeningDraft()} guestContinue={(answers) => {
+          ? <ScreeningForm workspace={workspace} draftAnswers={getGuestScreeningDraft()}
+            introduction="Masuk atau daftar untuk mengirim jawaban ke Puskesmas." guestContinue={(answers) => {
               router.push(accessHref("login", destination, setScreeningDraft(answers)));
             }} />
           : <p role="status">Memuat pertanyaan…</p>)}
@@ -135,9 +136,12 @@ export function Access({ destination, mode, draft, role, canRecover, demoAvailab
     return (
       <section className="account-sheet account-entry" aria-labelledby="access-title">
         <header className="account-intro">
-          <Link className="account-back" href="/"><ArrowLeft size={16} aria-hidden="true" /> Beranda</Link>
-          <h1 id="access-title">Masuk ke PRABU TB</h1>
-          <p>{demoAvailable ? "Ini versi demo. Gunakan akun contoh atau isi dengan data fiktif." : "Pilih peran Anda untuk membuka layanan."}</p>
+          <div className="account-heading">
+            <AccountBackLink href="/" label="Kembali ke Beranda" />
+            <h1 id="access-title">Masuk ke PRABU TB</h1>
+          </div>
+          <p>Pilih peran.</p>
+          {demoAvailable && <p>{demoNotice}</p>}
         </header>
         <div className="account-roles" aria-label="Pilihan peran" role="group">
           {accessRoles.map(({ role: option, label, icon: Icon }) => {
@@ -169,9 +173,13 @@ export function Access({ destination, mode, draft, role, canRecover, demoAvailab
   return (
     <section className={registering ? "account-sheet account-registration" : "account-sheet"} aria-labelledby="access-title">
       <header className="account-intro">
-        <Link className="account-back" href={back}><ArrowLeft size={16} aria-hidden="true" /> {destination === "screening" ? "Skrining mandiri" : "Pilih peran"}</Link>
-        <h1 id="access-title">{registering ? "Daftar akun warga" : `Masuk sebagai ${roleLabel}`}</h1>
-        <p>{demoAvailable ? "Ini versi demo. Gunakan data fiktif." : registering ? "Isi data diri agar petugas dapat menindaklanjuti skrining Anda." : "Gunakan email dan kata sandi akun Anda."}</p>
+        <div className="account-heading">
+          <AccountBackLink href={back} label={destination === "screening" ? "Kembali ke skrining mandiri" : "Kembali ke pilihan peran"} />
+          <h1 id="access-title">{registering ? "Daftar akun warga" : `Masuk sebagai ${roleLabel}`}</h1>
+        </div>
+        {demoAvailable
+          ? <p>{demoNotice}</p>
+          : registering && <p>Petugas menggunakan data diri Anda untuk menindaklanjuti skrining.</p>}
       </header>
       <div className="account-body">
         {retry}
@@ -191,17 +199,18 @@ export function Access({ destination, mode, draft, role, canRecover, demoAvailab
                 {workspace?.villages.map((village) => <option key={village.id} value={village.id}>{village.name}</option>)}
               </AccessField>
               <AccessField name="address" label="Alamat" error={fieldErrors.address} autoComplete="street-address" required maxLength={240} />
-              <AccessField name="weight" label="Berat badan (kg)" error={fieldErrors.weight} type="number" min="1" max="450" step="0.1" placeholder="Opsional" />
-              <AccessField name="height" label="Tinggi badan (cm)" error={fieldErrors.height} type="number" min="30" max="260" step="0.1" placeholder="Opsional" />
+              <AccessField name="weight" label="Berat badan (kg, opsional)" error={fieldErrors.weight} type="number" min="1" max="450" step="0.1" />
+              <AccessField name="height" label="Tinggi badan (cm, opsional)" error={fieldErrors.height} type="number" min="30" max="260" step="0.1" />
             </fieldset>
           )}
           <div className="account-credentials">
-            <AccessField name="email" label="Email" error={fieldErrors.email} type="email" autoComplete="username" required maxLength={254} placeholder="nama@contoh.id" />
+            <AccessField name="email" label="Email" error={fieldErrors.email} type="email" autoComplete="username" required maxLength={254} />
             <AccessField name="password" label="Kata sandi" error={fieldErrors.password} type={showPassword ? "text" : "password"}
               autoComplete={registering ? "new-password" : "current-password"} minLength={registering ? 8 : undefined}
-              maxLength={120} required placeholder={registering ? "Minimal 8 karakter" : "Masukkan kata sandi"}
+              maxLength={120} required placeholder={registering ? "Minimal 8 karakter" : undefined}
               trailing={
-                <button type="button" className="icon-button" aria-label={showPassword ? "Sembunyikan kata sandi" : "Tampilkan kata sandi"} onClick={() => setShowPassword(!showPassword)}>
+                <button type="button" className="icon-button" aria-label={showPassword ? "Sembunyikan kata sandi" : "Tampilkan kata sandi"}
+                  title={showPassword ? "Sembunyikan kata sandi" : "Tampilkan kata sandi"} onClick={() => setShowPassword(!showPassword)}>
                   {showPassword ? <EyeOff size={19} aria-hidden="true" /> : <Eye size={19} aria-hidden="true" />}
                 </button>
               }
@@ -217,9 +226,8 @@ export function Access({ destination, mode, draft, role, canRecover, demoAvailab
           </button>
         </form>
         {role === "resident" && <p className="account-switch">
-          {registering ? "Sudah punya akun?" : "Belum punya akun warga?"}{" "}
           <Link href={accessHref(registering ? "login" : "daftar", destination, draft)}>
-            {registering ? "Masuk" : "Daftar akun"}
+            {registering ? "Masuk" : "Daftar akun warga"}
           </Link>
         </p>}
         {!registering && role === "resident" && demoAvailable && (

@@ -122,15 +122,6 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
   .workspace-header-inner .role-label { display: none; }
 }
 .home-main, .public-header-inner, .footer-inner { max-width: 1120px; }
-.service-shortcuts { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 6px; }
-.service-shortcut { --tile: var(--brand-soft); --drawing: var(--brand); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; text-align: center; min-width: 0; border-radius: var(--radius); font-size: clamp(.73rem,2.8vw,.91rem); line-height: 1.35; font-weight: 670; }
-.shortcut-art { width: clamp(46px, 13vw, 62px); aspect-ratio: 1; display: grid; place-items: center; border-radius: var(--radius); background: var(--tile); color: var(--drawing); }
-.shortcut-art svg { width: 48%; height: 48%; }
-.shortcut-treatment { --tile: var(--green-soft); --drawing: var(--green); }
-.shortcut-contacts { --tile: var(--violet-soft); --drawing: var(--violet); }
-.shortcut-education { --tile: var(--sky-soft); --drawing: var(--sky); }
-.service-shortcut:hover { color: var(--drawing); }
-.service-shortcut:hover .shortcut-art { box-shadow: inset 0 0 0 2px var(--drawing); }
 .public-page { min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; }
 .public-footer { margin-top: auto; border-top: 1px solid var(--line); background: var(--paper); }
 .footer-inner { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 16px; padding-block: 20px; }
@@ -164,8 +155,7 @@ input::placeholder, textarea::placeholder { color: var(--muted); opacity: 1; }
 @media (max-width: 360px) {
   .role-label { display: none; }
   .workspace-nav a { font-size: .63rem; }
-  .service-shortcuts { column-gap: 3px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .001ms !important; animation-duration: .001ms !important; }
+  *, *::before, *::after { scroll-behavior: auto !important; transition: none !important; animation: none !important; }
 }

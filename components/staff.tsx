@@ -2,9 +2,10 @@
 
 import { cloneElement, useCallback, useContext, useEffect, useId, useRef, useState, type FormEvent, type ReactElement, type ReactNode, type RefObject } from "react";
 import {
-  ArrowLeft, BellRing, CalendarDays, ChevronRight, ClipboardList, Maximize2, Minimize2,
-  MapPin, Phone, Plus, SlidersHorizontal, Stethoscope, UsersRound,
+  ArrowLeft, BellRing, CalendarDays, ChevronDown, ChevronRight, ClipboardList, Maximize2, Minimize2,
+  MapPin, Phone, Plus, Search, SlidersHorizontal, Stethoscope, UsersRound,
 } from "lucide-react";
+import { formatVisitTime } from "@/lib/visit-time";
 import type {
   AgeGroup, Appointment, AppointmentStatus, Assessment, CareCase, CourseHistory, MedicationVideo, PatientDiagnosis, Person,
   Screening, ScreeningStatus, TreatmentStatus, Village, Workspace,
@@ -97,18 +98,22 @@ const REPORT_STATUS = {
 } satisfies Record<"pending" | "reviewed" | "resolved", StatusLabel>;
 
 const SCREENING_STATUS_HINT: Partial<Record<ScreeningStatus, string>> = {
-  unexamined: "Warga baru mengirim skrining mandiri dan belum menjalani pemeriksaan atau tes.",
-  pending: "Warga sudah menjalani tes dan hasilnya masih ditunggu.",
+  unexamined: "Skrining diterima. Warga belum diperiksa atau dites.",
+  pending: "Tes sudah dilakukan. Hasil masih ditunggu.",
 };
 
 const LIST_TABS = {
-  screenings: { title: "Skrining mandiri", icon: ClipboardList, description: "Tinjau kiriman skrining warga dan hasil pemeriksaannya." },
-  patients: { title: "Pasien TB", icon: Stethoscope, description: "Pantau pengobatan, catatan minum obat, dan jadwal kontrol." },
-  contacts: { title: "Kontak erat", icon: UsersRound, description: "Pantau pemeriksaan dan pengobatan pencegahan kontak erat." },
+  screenings: { title: "Skrining mandiri", icon: ClipboardList },
+  patients: { title: "Pasien TB", icon: Stethoscope },
+  contacts: { title: "Kontak erat", icon: UsersRound },
 };
 
 const FOLLOWUP_STATUS: StatusLabel = { label: "Perlu verifikasi", tone: "warn" };
 const DEFAULT_FILTER: Filter = { query: "", status: "", diagnosis: "", age: "", hiv: "", diabetes: "", basis: "created", from: "", to: "" };
+const FILTER_DIAGNOSES = { ...PATIENT_DIAGNOSIS, unknown: UNCLASSIFIED };
+const DATE_BASIS_LABELS: Record<DateBasis, string> = {
+  created: "Tanggal pendaftaran", firstDose: "Tanggal dosis pertama", active: "Pengobatan aktif pada periode",
+};
 const DATE_FORMATTER = new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeZone: "Asia/Jakarta" });
 const DAY_FORMATTER = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jakarta", year: "numeric", month: "2-digit", day: "2-digit" });
 const MONTH_FORMATTER = new Intl.DateTimeFormat("id-ID", { month: "short", timeZone: "UTC" });
@@ -210,7 +215,7 @@ function VillagePicker({
   );
 }
 
-type Row = RecordTarget & { name: string; description: string; criteria?: string; statuses: StatusLabel[] };
+type Row = RecordTarget & { name: string; description: string; statuses: StatusLabel[] };
 
 function Rows({ rows, selected, onOpen }: { rows: Row[]; selected?: RecordTarget | null; onOpen: OpenRecord }) {
   return (
@@ -225,7 +230,6 @@ function Rows({ rows, selected, onOpen }: { rows: Row[]; selected?: RecordTarget
             <span className="staff-row-copy">
               <strong>{row.name}</strong>
               <small>{row.description}</small>
-              {row.criteria && <small>{row.criteria}</small>}
             </span>
             <span className="staff-row-status">
               {row.statuses.map((status) => <Status key={status.label} value={status} />)}
@@ -357,7 +361,7 @@ function Overview({
                   <time className="staff-visit-tile" dateTime={visit.date} aria-label={formatDate(visit.date)}>
                     <b>{Number(visit.date.slice(-2))}</b>{MONTH_FORMATTER.format(new Date(visit.date + "T12:00:00Z"))}
                   </time>
-                  <span><strong>{record.person.name}</strong><small>{visit.time} WIB{readAppointmentNotes(visit.notes).rescheduled && ", dijadwalkan ulang"}</small></span>
+                  <span><strong>{record.person.name}</strong><small>{formatVisitTime(visit.time)}{readAppointmentNotes(visit.notes).rescheduled && ", dijadwalkan ulang"}</small></span>
                   <ChevronRight size={16} aria-hidden="true" />
                 </button>
               </li>
@@ -383,11 +387,13 @@ function FilterSelect({ label, allLabel, value, options, onChange }: {
   );
 }
 
-function RecordList({ tab, screenings, cases, canManage, villageName, onOpen, selected, split }: {
+function RecordList({ tab, screenings, cases, canManage, allVillages, villageName, onOpen, selected }: {
   tab: ListTab; screenings: Screening[]; cases: CareCase[]; canManage: boolean;
-  villageName: (id: string) => string; onOpen: OpenRecord; selected?: RecordTarget | null; split: boolean;
+  allVillages: boolean; villageName: (id: string) => string; onOpen: OpenRecord; selected?: RecordTarget | null;
 }) {
   const [filter, setFilter] = useState<Filter>(DEFAULT_FILTER);
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const filtersId = useId();
   const statuses: Record<string, StatusLabel> = tab === "screenings" ? { ...SCREENING_RESULTS, positive: UNCLASSIFIED } : {
     ...TREATMENT_STATUS,
     followup: FOLLOWUP_STATUS,
@@ -406,10 +412,19 @@ function RecordList({ tab, screenings, cases, canManage, villageName, onOpen, se
   const matchesCriteria = (age: AgeGroup | null, hiv?: boolean | null, diabetes?: boolean | null) =>
     (!filter.age || (age ?? "unknown") === filter.age) &&
     (!canManage || ((!filter.hiv || healthKey(hiv) === filter.hiv) && (!filter.diabetes || healthKey(diabetes) === filter.diabetes)));
-  const criteriaText = (age: AgeGroup | null, hiv?: boolean | null, diabetes?: boolean | null) => {
-    const ageLabel = age ? AGE_LABEL[age].label : "Usia belum diketahui";
-    return canManage ? `${ageLabel} · HIV ${HEALTH_LABEL[healthKey(hiv)].label} · Diabetes ${HEALTH_LABEL[healthKey(diabetes)].label}` : ageLabel;
-  };
+  const rowDescription = (person: Person, date: string, age?: AgeGroup | null) => [
+    allVillages && villageName(person.villageId), formatDate(date), age && AGE_LABEL[age].label,
+  ].filter(Boolean).join(" · ");
+  const activeFilters = [
+    statuses[filter.status]?.label,
+    FILTER_DIAGNOSES[filter.diagnosis as keyof typeof FILTER_DIAGNOSES]?.label,
+    AGE_LABEL[filter.age as keyof typeof AGE_LABEL]?.label,
+    filter.hiv && `HIV: ${HEALTH_LABEL[filter.hiv as keyof typeof HEALTH_LABEL].label}`,
+    filter.diabetes && `Diabetes: ${HEALTH_LABEL[filter.diabetes as keyof typeof HEALTH_LABEL].label}`,
+    filter.basis !== "created" && DATE_BASIS_LABELS[filter.basis],
+    filter.from && `Dari ${formatDate(filter.from)}`,
+    filter.to && `Sampai ${formatDate(filter.to)}`,
+  ].filter((label): label is string => Boolean(label));
 
   const rows = tab === "screenings"
     ? screenings.filter((record) => matchesPerson(record.person) && matchesRange(calendarDay(record.submittedAt)) &&
@@ -418,8 +433,7 @@ function RecordList({ tab, screenings, cases, canManage, villageName, onOpen, se
         tab,
         id: record.id,
         name: record.person.name,
-        description: villageName(record.person.villageId) + " · " + formatDate(record.submittedAt),
-        criteria: criteriaText(record.ageGroup, record.answers.hiv, record.answers.diabetes),
+        description: rowDescription(record.person, record.submittedAt, record.ageGroup),
         statuses: [SCREENING_STATUS[record.status]],
       }))
     : cases.filter((record) => {
@@ -444,59 +458,66 @@ function RecordList({ tab, screenings, cases, canManage, villageName, onOpen, se
       tab,
       id: record.id,
       name: record.person.name,
-      description: villageName(record.person.villageId) + " · " + formatDate(record.createdAt),
-      criteria: tab === "patients" ? criteriaText(record.ageGroup, record.health?.hiv, record.health?.diabetes) : undefined,
+      description: rowDescription(record.person, record.createdAt, tab === "patients" ? record.ageGroup : undefined),
       statuses: record.kind === "contact" ? contactStatuses(record) : patientStatuses(record),
     }));
 
   return (
     <section className="staff-record-list" aria-label="Daftar rekam">
-      <label className="staff-filter-search">
-        <span>Cari data</span>
-        <input className="staff-control" type="search" placeholder="Nama, NIK, atau telepon" value={filter.query}
-          onChange={(event) => setFilter({ ...filter, query: event.target.value })} />
-      </label>
-      <details className="staff-list-filters" open={!split}>
-        <summary><SlidersHorizontal size={16} aria-hidden="true" />Filter</summary>
+      <div className="staff-list-tools">
+        <div className="staff-filter-search">
+          <Search size={19} aria-hidden="true" />
+          <input className="staff-control" type="search" aria-label="Cari data" placeholder="Nama, NIK, atau telepon" value={filter.query}
+            onChange={(event) => setFilter({ ...filter, query: event.target.value })} />
+        </div>
+        <button type="button" className="icon-button staff-icon-button staff-filter-button" aria-label="Filter" title="Filter"
+          aria-expanded={filtersOpen} aria-controls={filtersId} onClick={() => setFiltersOpen(!filtersOpen)}>
+          <SlidersHorizontal size={20} aria-hidden="true" />
+        </button>
+      </div>
+      {!filtersOpen && activeFilters.length > 0 && (
+        <div className="staff-active-filters" role="group" aria-label="Filter aktif">
+          {activeFilters.map((label) => <span key={label}>{label}</span>)}
+        </div>
+      )}
+      <div id={filtersId} className="staff-filter-panel" hidden={!filtersOpen}>
         <div className="staff-filters">
-        <FilterSelect label={tab === "screenings" ? "Status pemeriksaan" : tab === "patients" ? "Status pengobatan" : "Status"}
-          allLabel={tab === "screenings" ? "Semua hasil" : "Semua status"}
-          value={filter.status} options={statuses} onChange={(status) => setFilter({ ...filter, status })} />
-        {tab === "patients" && <FilterSelect label="Status pasien" allLabel="Semua diagnosis" value={filter.diagnosis}
-          options={{ ...PATIENT_DIAGNOSIS, unknown: UNCLASSIFIED }} onChange={(diagnosis) => setFilter({ ...filter, diagnosis })} />}
-        {tab !== "contacts" && <FilterSelect label="Kelompok usia" allLabel="Semua usia" value={filter.age}
-          options={AGE_LABEL} onChange={(age) => setFilter({ ...filter, age })} />}
-        {canManage && tab !== "contacts" && <>
-          <FilterSelect label="HIV" allLabel="Semua jawaban" value={filter.hiv} options={HEALTH_LABEL} onChange={(hiv) => setFilter({ ...filter, hiv })} />
-          <FilterSelect label="Diabetes" allLabel="Semua jawaban" value={filter.diabetes} options={HEALTH_LABEL} onChange={(diabetes) => setFilter({ ...filter, diabetes })} />
-        </>}
-        {tab !== "screenings" && (
-          <label className="staff-filter-group">
-            <span>Dasar periode</span>
-            <select className="staff-control" value={filter.basis} onChange={(event) => setFilter({ ...filter, basis: event.target.value as DateBasis })}>
-              <option value="created">Tanggal pendaftaran</option>
-              <option value="firstDose">Tanggal dosis pertama</option>
-              <option value="active">Pengobatan aktif pada periode</option>
-            </select>
-          </label>
-        )}
-        <div className="staff-date-range" role="group" aria-label={tab === "screenings" ? "Periode pengiriman skrining" : "Periode data"}>
-          <label className="staff-filter-group">
-            <span>Dari tanggal</span>
-            <input className="staff-control" type="date" max={filter.to || undefined} value={filter.from}
-              onChange={(event) => setFilter({ ...filter, from: event.target.value })} />
-          </label>
-          <label className="staff-filter-group">
-            <span>Sampai tanggal</span>
-            <input className="staff-control" type="date" min={filter.from || undefined} value={filter.to}
-              onChange={(event) => setFilter({ ...filter, to: event.target.value })} />
-          </label>
+          <FilterSelect label={tab === "screenings" ? "Status pemeriksaan" : tab === "patients" ? "Status pengobatan" : "Status"}
+            allLabel={tab === "screenings" ? "Semua hasil" : "Semua status"}
+            value={filter.status} options={statuses} onChange={(status) => setFilter({ ...filter, status })} />
+          {tab === "patients" && <FilterSelect label="Status pasien" allLabel="Semua diagnosis" value={filter.diagnosis}
+            options={FILTER_DIAGNOSES} onChange={(diagnosis) => setFilter({ ...filter, diagnosis })} />}
+          {tab !== "contacts" && <FilterSelect label="Kelompok usia" allLabel="Semua usia" value={filter.age}
+            options={AGE_LABEL} onChange={(age) => setFilter({ ...filter, age })} />}
+          {canManage && tab !== "contacts" && <>
+            <FilterSelect label="HIV" allLabel="Semua jawaban" value={filter.hiv} options={HEALTH_LABEL} onChange={(hiv) => setFilter({ ...filter, hiv })} />
+            <FilterSelect label="Diabetes" allLabel="Semua jawaban" value={filter.diabetes} options={HEALTH_LABEL} onChange={(diabetes) => setFilter({ ...filter, diabetes })} />
+          </>}
+          {tab !== "screenings" && (
+            <label className="staff-filter-group">
+              <span>Dasar periode</span>
+              <select className="staff-control" value={filter.basis} onChange={(event) => setFilter({ ...filter, basis: event.target.value as DateBasis })}>
+                {Object.entries(DATE_BASIS_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+              </select>
+            </label>
+          )}
+          <div className="staff-date-range" role="group" aria-label={tab === "screenings" ? "Periode pengiriman skrining" : "Periode data"}>
+            <label className="staff-filter-group">
+              <span>Dari tanggal</span>
+              <input className="staff-control" type="date" max={filter.to || undefined} value={filter.from}
+                onChange={(event) => setFilter({ ...filter, from: event.target.value })} />
+            </label>
+            <label className="staff-filter-group">
+              <span>Sampai tanggal</span>
+              <input className="staff-control" type="date" min={filter.from || undefined} value={filter.to}
+                onChange={(event) => setFilter({ ...filter, to: event.target.value })} />
+            </label>
+          </div>
         </div>
-        </div>
-      </details>
+      </div>
       {invalidRange ? <p className="staff-notice" role="alert">Tanggal akhir harus sama dengan atau sesudah tanggal awal.</p> : rows.length
         ? <Rows rows={rows} selected={selected} onOpen={onOpen} />
-        : <Empty title="Tidak ada data yang sesuai" message="Coba ubah pencarian atau filter." />}
+        : <Empty title="Tidak ada hasil" message="Coba ubah pencarian atau filter." />}
     </section>
   );
 }
@@ -595,13 +616,20 @@ function PersonFacts({ person, village, ageGroup }: { person: Person; village: s
     ["NIK", person.nik], ["Jenis kelamin", person.gender], ["Alamat", person.address],
     ["Desa", village], ["Nomor telepon", person.phone], ["Email", person.email],
   ];
-  if (ageGroup !== undefined) facts.push(["Kelompok usia", AGE_LABEL[ageGroup ?? "unknown"].label]);
+  const age = ageGroup === undefined ? null : AGE_LABEL[ageGroup ?? "unknown"].label;
+  if (age) facts.push(["Kelompok usia", age]);
+  const summary = [village, age, person.nik && `NIK •••• ${person.nik.slice(-4)}`].filter(Boolean).join(" · ");
   return (
-    <Panel title="Biodata">
+    <details className="staff-biodata">
+      <summary>
+        <span className="staff-biodata-title">Biodata</span>
+        <ChevronDown size={17} aria-hidden="true" />
+        <span className="staff-biodata-summary">{summary}</span>
+      </summary>
       <dl className="staff-facts staff-person-facts">
         {facts.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value || "—"}</dd></div>)}
       </dl>
-    </Panel>
+    </details>
   );
 }
 
@@ -618,19 +646,17 @@ function RecordHeading({
   return (
     <header className="staff-record-heading">
       <div className="staff-record-title">
-        <div>
-          <h1 ref={heading} tabIndex={-1}>{person.name}</h1>
-          <div className="staff-record-badges">{statuses.map((status) => <Status key={status.label} value={status} />)}</div>
-        </div>
+        <h1 ref={heading} tabIndex={-1}>{person.name}</h1>
+        <div className="staff-record-badges">{statuses.map((status) => <Status key={status.label} value={status} />)}</div>
         <p>{description}</p>
       </div>
       <div className="staff-record-actions">
         {person.phone && (
-          <a className="button button-secondary" href={"tel:" + person.phone.replace(/[^\d+]/g, "")}>
-            <Phone size={17} aria-hidden="true" />Telepon
+          <a className="icon-button staff-icon-button" aria-label="Telepon" title="Telepon" href={"tel:" + person.phone.replace(/[^\d+]/g, "")}>
+            <Phone size={18} aria-hidden="true" />
           </a>
         )}
-        {onExpand && <button type="button" className="icon-button staff-expand" aria-label="Perluas detail" title="Perluas detail" onClick={onExpand}>
+        {onExpand && <button type="button" className="icon-button staff-icon-button staff-expand" aria-label="Perluas detail" title="Perluas detail" onClick={onExpand}>
           <Maximize2 size={19} aria-hidden="true" />
         </button>}
       </div>
@@ -736,7 +762,7 @@ function ScreeningDetails({
               {SCREENING_STATUS_HINT[selectedStatus] && <p className="staff-hint">{SCREENING_STATUS_HINT[selectedStatus]}</p>}
               <Field label="Keterangan"><textarea name="notes" defaultValue={record.notes} maxLength={1000} /></Field>
             </StaffForm>
-          ) : <div><h3 className="staff-subheading">Keterangan</h3><p className="staff-record-notes">{record.notes || "Belum ada keterangan dari petugas."}</p></div>}
+          ) : <div><h3 className="staff-subheading">Keterangan</h3><p className="staff-record-notes">{record.notes || "Belum ada keterangan."}</p></div>}
           {record.convertedCaseId ? <>
             <PatientReference id={record.convertedCaseId} available={Boolean(linkedPatient)} onOpen={onOpen} />
             {canManage && linkedPatient && <ConfirmDiagnosis record={linkedPatient} screening={record} submit={submit} />}
@@ -816,7 +842,7 @@ function ContactLinks({
       {canManage && !record.linked && (
         <>
           <StaffForm label="Tautkan akun Warga" success="Akun Warga sudah terhubung." changesRecordView onSave={() => submit("link-contact", { caseId: record.id })}>
-            <p className="staff-hint">Pastikan NIK, nomor telepon, dan desa sesuai dengan akun Warga sebelum menautkan.</p>
+            <p className="staff-hint">NIK, nomor telepon, dan desa harus cocok dengan akun Warga.</p>
           </StaffForm>
           <details>
             <summary className="staff-detail-toggle">Koreksi data untuk penautan</summary>
@@ -1047,7 +1073,7 @@ function AppointmentList({ appointments, edit }: { appointments: Appointment[]; 
         return (
           <li key={appointment.id}>
             <div className="staff-section-heading">
-              <strong className="staff-date-pill"><CalendarDays size={16} aria-hidden="true" />{formatDate(appointment.date)}, {appointment.time} WIB</strong>
+              <strong className="staff-date-pill"><CalendarDays size={16} aria-hidden="true" />{formatDate(appointment.date)}, {formatVisitTime(appointment.time)}</strong>
               <Status value={status} />
             </div>
             {notes.location && <p className="staff-scope-copy"><MapPin size={16} aria-hidden="true" />{notes.location}</p>}
@@ -1139,7 +1165,7 @@ function SideEffects({ record, canManage, submit }: { record: CareCase; canManag
               {report.symptoms && <p className="staff-record-notes">{report.symptoms}</p>}
               <details>
                 <summary className="staff-detail-toggle">Tindak lanjuti laporan</summary>
-                <StaffForm label="Simpan tindak lanjut laporan" success="Tindak lanjut laporan tersimpan." onSave={(data) => submit("review-side-effect", {
+                <StaffForm label="Simpan tindak lanjut" success="Tindak lanjut laporan tersimpan." onSave={(data) => submit("review-side-effect", {
                   reportId: report.id, caseId: record.id, caseCreatedAt: record.createdAt, submittedAt: report.submittedAt,
                   status: formValue(data, "status"), notes: formValue(data, "notes"),
                 })}>
@@ -1248,7 +1274,7 @@ function CaseDetails({
   const statuses = isPatient ? patientStatuses(record) : contactStatuses(record);
   return (
     <>
-      <RecordHeading person={record.person} description={(isPatient ? "Pasien TB" : "Kontak erat") + " · " + villageName}
+      <RecordHeading person={record.person} description={(isPatient ? "Pasien TB" : "Kontak erat") + " · Terdaftar " + formatDate(record.createdAt)}
         statuses={statuses} onExpand={onExpand} />
       <div className="staff-detail-grid">
         <PersonFacts person={record.person} village={villageName} ageGroup={isPatient ? record.ageGroup : undefined} />
@@ -1266,7 +1292,7 @@ function CaseDetails({
                   </li>
                 ))}
               </ul>
-            ) : <p className="staff-hint">Belum ada kontak erat yang terhubung.</p>}
+            ) : <p className="staff-hint">Belum ada kontak erat.</p>}
             {canManage && <button className="button button-secondary staff-action" type="button" onClick={onAddContact}>
               <Plus size={17} aria-hidden="true" />Tambah kontak erat
             </button>}
@@ -1313,7 +1339,9 @@ function AddPerson({
   }, []);
   return (
     <>
-      <button className="staff-back" type="button" onClick={onBack}><ArrowLeft size={17} aria-hidden="true" />Kembali</button>
+      <button className="icon-button staff-icon-button" type="button" aria-label="Kembali" title="Kembali" onClick={onBack}>
+        <ArrowLeft size={18} aria-hidden="true" />
+      </button>
       <header className="staff-page-heading">
         <div>
           <h1 tabIndex={-1} ref={heading}>{isContact ? "Tambah kontak erat" : "Tambah pasien"}</h1>
@@ -1525,15 +1553,13 @@ export function StaffWorkspace({
     if (selectedRecord.current === selection) leave(() => setBanner({ tab: active, message }));
   };
   const expand = expanded ? undefined : toggleLayout;
+  const collapseLabel = active === "overview" ? "Tampilkan antrean" : "Tampilkan daftar";
   return (
     <StaffForms.Provider value={canManage ? formScope : null}>
       <div className="staff-workspace" data-view={showingDetail ? (adding ? "editing" : expanded ? "expanded" : "split") : "list"}>
         <div className="staff-origin" ref={origin}>
           <header className="staff-page-heading">
-            <div>
-              <h1 tabIndex={-1}>{active === "overview" ? (canManage ? "Dasbor Puskesmas" : "Dasbor kader") : LIST_TABS[active].title}</h1>
-              {active !== "overview" && <p>{LIST_TABS[active].description}</p>}
-            </div>
+            <h1 tabIndex={-1}>{active === "overview" ? (canManage ? "Dasbor Puskesmas" : "Dasbor kader") : LIST_TABS[active].title}</h1>
             <VillagePicker canManage={canManage} selected={scopedVillage} villages={workspace.villages} onChange={changeVillage} />
           </header>
           {!showingDetail && notice}
@@ -1550,7 +1576,7 @@ export function StaffWorkspace({
             ? <Overview screenings={screenings} cases={cases} appointments={workspace.appointments} today={workspace.today}
               villageName={villageName} navigate={navigate} onOpen={open} selected={current} />
             : <RecordList key={active + "-" + villageId} tab={active} screenings={screenings} cases={cases}
-              canManage={canManage} villageName={villageName} onOpen={open} selected={current} split={showingDetail} />}
+              canManage={canManage} allVillages={!scopedVillage} villageName={villageName} onOpen={open} selected={current} />}
         </div>
         {showingDetail && (
           <section className="staff-detail" ref={detail} aria-label="Detail rekam" onKeyDown={(event) => {
@@ -1572,12 +1598,14 @@ export function StaffWorkspace({
             ) : (
               <>
                 <div className="staff-detail-toolbar">
-                  {expanded && <button className="staff-back staff-collapse" type="button" onClick={toggleLayout}>
-                    <Minimize2 size={17} aria-hidden="true" />{active === "overview" ? "Tampilkan antrean" : "Tampilkan daftar"}
-                  </button>}
-                  <button type="button" className="staff-back staff-return" onClick={() => guard(() => leave())}>
-                    <ArrowLeft size={17} aria-hidden="true" />Kembali ke daftar
+                  <button type="button" className="icon-button staff-icon-button staff-return" aria-label="Kembali ke daftar"
+                    title="Kembali ke daftar" onClick={() => guard(() => leave())}>
+                    <ArrowLeft size={18} aria-hidden="true" />
                   </button>
+                  {expanded && <button className="icon-button staff-icon-button staff-collapse" type="button"
+                    aria-label={collapseLabel} title={collapseLabel} onClick={toggleLayout}>
+                    <Minimize2 size={18} aria-hidden="true" />
+                  </button>}
                 </div>
                 {screening && <ScreeningDetails key={"screening-" + screening.id} record={screening}
                   villageName={villageName(screening.person.villageId)} linkedPatient={workspace.cases.find((item) => item.id === screening.convertedCaseId)}

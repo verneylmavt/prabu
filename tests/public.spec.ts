@@ -9,8 +9,12 @@ test("the public services fit in the first viewport at all four widths", { tag: 
     await page.goto("/");
     await expect(page.getByRole("heading", { name: "Layanan TB untuk warga" })).toBeVisible();
     const services = page.getByRole("navigation", { name: "Layanan warga" });
-    for (const label of ["Skrining", "Obat", "Kontak erat", "Edukasi"]) {
+    await expect(services.getByRole("link")).toHaveText(["Skrining mandiri", "Obat", "Kontak erat"]);
+    for (const [label, destination] of [
+      ["Skrining mandiri", "screening"], ["Obat", "treatment"], ["Kontak erat", "contacts"],
+    ]) {
       const link = services.getByRole("link", { name: label, exact: true });
+      await expect(link).toHaveAttribute("href", `/masuk?tujuan=${destination}`);
       await expect(link).toBeInViewport({ ratio: 1 });
       const box = await link.boundingBox();
       expect(box?.width).toBeGreaterThanOrEqual(44);
@@ -19,10 +23,15 @@ test("the public services fit in the first viewport at all four widths", { tag: 
     await expect(page).toHaveTitle("PRABU TB");
     await expect(page.getByRole("link", { name: "Beranda PRABU TB" }).first()).toBeVisible();
     const header = await page.locator(".public-header-inner").boundingBox();
-    const signIn = await page.getByRole("banner").getByRole("link", { name: "Masuk", exact: true }).boundingBox();
+    const banner = page.getByRole("banner");
+    const signIn = await banner.getByRole("link", { name: "Masuk", exact: true }).boundingBox();
     if (!header || !signIn) throw new Error("Missing header or sign-in control");
     expect(signIn.x + signIn.width).toBeLessThanOrEqual(header.x + header.width + 1);
-    await expect(page.locator(".guide-feature .guide-book-icon")).toBeVisible();
+    await expect(banner.getByRole("link", { name: "Kenali TB", exact: true })).toBeVisible();
+    await expect(banner.getByRole("link", { name: "Panduan Pengguna", exact: true })).toBeVisible();
+    const footer = page.getByRole("contentinfo");
+    await expect(footer.getByRole("link", { name: "Kenali TB", exact: true })).toHaveAttribute("href", "/kenali-tb");
+    await expect(footer.getByRole("link", { name: "Panduan Pengguna", exact: true })).toHaveAttribute("href", "/panduan");
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
   }
   await page.getByRole("link", { name: "Obat", exact: true }).click();
@@ -38,7 +47,7 @@ test("the public footer reaches the bottom on short and scrolling pages", async 
       await page.goto(path);
       const footer = page.getByRole("contentinfo");
       await footer.scrollIntoViewIfNeeded();
-      await expect(footer.getByText("Hasil pengembangan tim PRABU TB, sebuah kolaborasi Fakultas Kedokteran Universitas Katolik Widya Mandala dengan Puskesmas Driyorejo Gresik", { exact: true })).toBeVisible();
+      await expect(footer.getByText("Kolaborasi Fakultas Kedokteran Universitas Katolik Widya Mandala dan Puskesmas Driyorejo Gresik.", { exact: true })).toBeVisible();
       const partners = footer.getByRole("list", { name: "Mitra PRABU TB" });
       for (const name of ["Fakultas Kedokteran Universitas Katolik Widya Mandala", "Universitas Katolik Widya Mandala", "Puskesmas Driyorejo Gresik"]) {
         const logo = partners.getByRole("img", { name, exact: true });
@@ -57,7 +66,7 @@ test("the public footer reaches the bottom on short and scrolling pages", async 
 
 test("a visitor can begin screening in one tap and submit the same answers after sign-in", { tag: "@cross-browser" }, async ({ page }) => {
   await page.goto("/");
-  await page.getByRole("link", { name: "Skrining", exact: true }).click();
+  await page.getByRole("link", { name: "Skrining mandiri", exact: true }).click();
   await expect(page).toHaveTitle("Skrining mandiri | PRABU TB");
   const initial: Workspace = (await (await page.request.get("/api/workspace")).json()).data;
   expect(initial.user).toBeNull();
@@ -84,14 +93,31 @@ test("a visitor can begin screening in one tap and submit the same answers after
   expect(submitted?.details?.[initial.questions[1].id]).toBeUndefined();
 });
 
-test("home guide links open the matching TB answer", async ({ page }) => {
-  for (const [label, id] of [
+test("Panduan warga starts collapsed and opens the four TB topics in order", { tag: "@cross-browser" }, async ({ page }) => {
+  const topics = [
     ["Gejala TB", "gejala"],
     ["Cara penularan", "penularan"],
     ["Menjalani pengobatan", "pengobatan"],
-  ]) {
+    ["Tanya jawab PRABU TB", "tanya-jawab"],
+  ];
+  await page.goto("/");
+  const guide = page.locator("details").filter({ hasText: "Panduan warga" });
+  const toggle = guide.getByText("Panduan warga", { exact: true });
+  await expect(guide).toHaveJSProperty("open", false);
+  await expect(guide.getByRole("link")).toHaveCount(0);
+  await toggle.click();
+  await expect(guide).toHaveJSProperty("open", true);
+  await expect(guide.getByRole("link")).toHaveText(topics.map(([label]) => label));
+  for (const [label, id] of topics) {
+    await expect(guide.getByRole("link", { name: label, exact: true })).toHaveAttribute("href", `/kenali-tb#${id}`);
+  }
+  await toggle.click();
+  await expect(guide).toHaveJSProperty("open", false);
+
+  for (const [label, id] of topics.slice(0, -1)) {
     await page.goto("/");
-    await page.getByRole("link", { name: label, exact: true }).click();
+    await toggle.click();
+    await guide.getByRole("link", { name: label, exact: true }).click();
     await expect(page).toHaveURL(new RegExp(`/kenali-tb#${id}$`));
     await expect(page.locator(`details#${id} > p`)).toBeVisible();
   }
@@ -99,6 +125,7 @@ test("home guide links open the matching TB answer", async ({ page }) => {
 
 test("the home guide links to the shared PRABU TB service FAQs", async ({ page }) => {
   await page.goto("/");
+  await page.getByText("Panduan warga", { exact: true }).click();
   await page.getByRole("link", { name: "Tanya jawab PRABU TB", exact: true }).click();
   await expect(page).toHaveURL(/kenali-tb#tanya-jawab$/);
   const faq = page.getByRole("region", { name: "Tanya jawab PRABU TB" });
@@ -106,7 +133,7 @@ test("the home guide links to the shared PRABU TB service FAQs", async ({ page }
     ["Bagaimana cara mendaftar?", "pilih desa tempat tinggal"],
     ["Bagaimana cara mengirim skrining?", "beri persetujuan"],
     ["Di mana saya mendapatkan Nomor Obat?", "Petugas Puskesmas yang menangani Anda"],
-    ["Di mana saya melihat pengingat jadwal kontrol?", "bagian Pengingat di Beranda"],
+    ["Di mana pengingat kontrol?", "Buka Pengingat di Beranda"],
   ]) {
     const content = faq.getByText(answer, { exact: false });
     await expect(content).toBeHidden();

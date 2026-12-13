@@ -1,5 +1,23 @@
 import { expect, test } from "@playwright/test";
 
+test("the standalone guide links to the resident and staff instructions", async ({ page }) => {
+  await page.goto("/panduan#warga");
+  const resident = page.getByRole("region", { name: "Warga", exact: true });
+  const questions = resident.locator("details");
+  await expect(resident.getByText("Isi skrining baru", { exact: true })).toBeVisible();
+  await expect(questions).not.toHaveAttribute("open");
+  await questions.getByText("Lihat 16 pertanyaan skrining", { exact: true }).click();
+  await expect(questions.getByRole("listitem")).toHaveCount(16);
+
+  const contents = page.getByRole("navigation", { name: "Daftar isi" });
+  await contents.getByRole("link", { name: "Petugas PKM", exact: true }).click();
+  await expect(page).toHaveURL(/\/panduan#petugas$/);
+  const staff = page.getByRole("region", { name: "Petugas PKM", exact: true });
+  await expect(staff.getByText("Simpan tindak lanjut", { exact: true })).toBeVisible();
+  await staff.getByRole("link", { name: "Kader Desa", exact: true }).click();
+  await expect(page).toHaveURL(/\/panduan#kader$/);
+});
+
 test("reading the guide preserves the question, answer, and note in a guest screening", { tag: "@cross-browser" }, async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 800 });
   await page.goto("/masuk?tujuan=screening");

@@ -1,13 +1,14 @@
 "use client";
 
-import { ArrowLeft, ArrowRight, CircleCheck, Mail } from "lucide-react";
+import { ArrowRight, CircleCheck, Mail } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { AccessField, type FieldErrors, validateAccessForm } from "@/components/access-fields";
+import { AccessField, AccountBackLink, type FieldErrors, validateAccessForm } from "@/components/access-fields";
 import "./access-education.css";
 
-const invalidLink = "Tautan pengaturan ulang tidak valid atau sudah kedaluwarsa.";
+const invalidLink = "Tautan tidak valid atau sudah kedaluwarsa.";
 const testInboxHref = "/kotak-masuk-uji";
+const serviceError = "Layanan belum tersedia. Coba lagi.";
 
 async function send<T>(path: string, fields: Record<string, FormDataEntryValue | null>) {
   const response = await fetch(path, {
@@ -17,7 +18,7 @@ async function send<T>(path: string, fields: Record<string, FormDataEntryValue |
     body: JSON.stringify(fields),
   });
   const result = await response.json().catch(() => null);
-  if (!response.ok || !result) throw new Error(result?.error || "Layanan belum dapat diakses. Silakan coba lagi.");
+  if (!response.ok || !result) throw new Error(result?.error || serviceError);
   return result as T;
 }
 
@@ -49,7 +50,7 @@ function useRecoveryForm() {
     try {
       await action(new FormData(event.currentTarget));
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Layanan belum dapat diakses. Silakan coba lagi.");
+      setError(cause instanceof Error ? cause.message : serviceError);
     } finally {
       setPending(false);
     }
@@ -90,15 +91,17 @@ export function AccountRecovery({ reset, signInHref }: { reset: boolean; signInH
   return (
     <section className="account-sheet" aria-labelledby="recovery-title">
       <header className="account-intro">
-        <Link className="account-back" href={signInHref}><ArrowLeft size={16} aria-hidden="true" /> Kembali ke halaman masuk</Link>
-        <h1 id="recovery-title">{reset ? "Atur ulang kata sandi" : "Lupa kata sandi"}</h1>
-        {!reset && !complete && <p>Masukkan email akun Warga untuk meminta tautan pengaturan ulang kata sandi.</p>}
+        <div className="account-heading">
+          <AccountBackLink href={signInHref} label="Kembali ke halaman masuk" />
+          <h1 id="recovery-title">{reset ? "Atur ulang kata sandi" : "Lupa kata sandi"}</h1>
+        </div>
+        {!reset && !complete && <p>Masukkan email akun Warga.</p>}
       </header>
       {complete ? (
         <div className="account-recovery-result">
           <p className="account-recovery-status" role="status">
             {reset ? <CircleCheck size={20} aria-hidden="true" /> : <Mail size={20} aria-hidden="true" />}
-            <span>{reset ? "Kata sandi berhasil diperbarui." : "Jika akun uji Anda terdaftar, tautan tersedia di kotak masuk uji yang ditetapkan untuk Anda selama 15 menit."}</span>
+            <span>{reset ? "Kata sandi berhasil diperbarui." : "Jika akun uji Anda terdaftar, tautan tersedia di kotak masuk uji Anda selama 15 menit."}</span>
           </p>
           {reset
             ? <Link className="button button-primary" href={signInHref}>Masuk sebagai Warga <ArrowRight size={18} aria-hidden="true" /></Link>
@@ -146,9 +149,11 @@ export function TestInbox() {
   return (
     <section className="account-sheet" aria-labelledby="test-inbox-title">
       <header className="account-intro">
-        <Link className="account-back" href="/masuk?mode=login"><ArrowLeft size={16} aria-hidden="true" /> Kembali ke halaman masuk</Link>
-        <h1 id="test-inbox-title">Kotak masuk uji</h1>
-        <p>Gunakan email akun uji dan kode tester yang diberikan kepada Anda untuk membuka kotak masuk.</p>
+        <div className="account-heading">
+          <AccountBackLink href="/masuk?mode=login" label="Kembali ke halaman masuk" />
+          <h1 id="test-inbox-title">Kotak masuk uji</h1>
+        </div>
+        <p>Masukkan email akun uji dan kode tester yang Anda terima.</p>
       </header>
       <form className="account-form" method="post" noValidate onSubmit={(event) => void submit(event, openInbox)} onChange={(event) => { recheck(event); setMessages(null); }}>
         <AccessField name="email" label="Email akun uji" error={fieldErrors.email} type="email" autoComplete="off" maxLength={254} disabled={pending} required />
@@ -161,7 +166,7 @@ export function TestInbox() {
       </form>
       <div className="account-inbox-messages" aria-live="polite">
         {messages && (messages.length === 0
-          ? <p>Belum ada tautan pengaturan ulang yang aktif.</p>
+          ? <p>Belum ada tautan aktif.</p>
           : <ul className="account-inbox-list">
               {messages.map(({ expiresAt, resetUrl }) => (
                 <li key={expiresAt}>

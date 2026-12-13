@@ -74,9 +74,9 @@ test("Warga can record today's dose while keeping today's visit visible", { tag:
   const dose = todayRegion.getByRole("region", { name: "Obat hari ini", exact: true });
   const recordDose = dose.getByRole("button", { name: "Catat minum obat", exact: true });
   const recorded = dose.getByRole("status").filter({ hasText: "Sudah dicatat hari ini" });
-  const visit = todayRegion.getByRole("region", { name: "Kontrol berikutnya", exact: true });
-  const visitDate = visit.locator(`time[datetime="${today}"]`);
-  const visitTime = visit.getByText("Pukul 09.00 WIB", { exact: true });
+  const visit = todayRegion.getByRole("region", { name: "Kontrol hari ini", exact: true });
+  const visitDate = visit.locator(`time[datetime="${today}T09:00"]`);
+  const visitTime = visit.getByText("09.00 WIB", { exact: true });
   const visitLocation = visit.getByText("Ruang Kontrol Uji", { exact: true });
   await expect(recordDose).toBeEnabled();
   await expect(visit).toBeVisible();
@@ -98,7 +98,8 @@ test("Warga can record today's dose while keeping today's visit visible", { tag:
   const workspace = await readWorkspace(page.request);
   expect(workspace.cases.find(({ person }) => person.nik === resident.nik)?.doses).toEqual([{ date: today, taken: true }]);
   expect(workspace.appointments.find(({ id }) => id === appointmentId)).toMatchObject({ date: today, time: "09:00", status: "scheduled" });
-  await page.getByRole("navigation", { name: "Layanan warga" }).getByRole("link", { name: "Obat" }).click();
+  await expect(page.getByRole("navigation", { name: "Layanan warga" })).toHaveCount(0);
+  await page.getByRole("navigation", { name: "Ruang layanan" }).getByRole("link", { name: "Obat" }).click();
   const calendar = page.getByRole("region", { name: "Kalender minum obat" });
   const currentDate = calendar.locator('button[aria-current="date"]');
   await currentDate.focus();

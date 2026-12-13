@@ -10,7 +10,7 @@ export async function loadWorkspace(action?: string, fields?: Record<string, unk
   } : { cache: "no-store" });
   const result: ApiResult = await response.json().catch(() => ({}));
   if (!response.ok || !result.data) {
-    throw new Error(result.error || "Layanan belum dapat diakses. Silakan coba lagi.");
+    throw new Error(result.error || "Layanan belum dapat diakses. Coba lagi.");
   }
   return result.data;
 }

@@ -4,7 +4,6 @@ import { BookOpen, ClipboardCheck, House, LogOut, Pill, RefreshCw, UsersRound, U
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Education } from "@/components/education";
 import { ResidentWorkspace } from "@/components/resident";
 import { Wordmark } from "@/components/site";
 import { InAppGuide } from "@/components/in-app-guide";
@@ -196,9 +195,7 @@ export function WorkspaceShell() {
       <main className="site-width workspace-main" aria-busy={loading}>
         {error && <p role="alert" className="form-message error workspace-error">{error}</p>}
         {isResident
-          ? residentTab === "education"
-            ? <Education embedded />
-            : <ResidentWorkspace screeningDraft={getScreeningDraft(user.id)} onScreeningSent={clearScreeningDraft} active={residentTab} workspace={workspace} submitAction={submitAction} refreshWorkspace={refreshWorkspace} navigate={(tab) => router.push(tabPath(tab))} />
+          ? <ResidentWorkspace key={user.id} screeningDraft={getScreeningDraft(user.id)} onScreeningSent={clearScreeningDraft} active={residentTab} workspace={workspace} submitAction={submitAction} refreshWorkspace={refreshWorkspace} navigate={(tab) => router.push(tabPath(tab))} />
           : <StaffWorkspace active={staffTab} workspace={workspace} submitAction={submitAction} navigationGuard={staffNavigationGuard} navigate={(tab) => router.push(tabPath(tab))} />}
       </main>
     </div>

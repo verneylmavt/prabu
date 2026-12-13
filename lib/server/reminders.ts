@@ -1,4 +1,5 @@
 import { readAppointmentNotes } from "../appointment-notes";
+import { appointmentReminderKey, formatVisitDate, formatVisitTime } from "../visit-time";
 import { localDay, localHour, offsetDays } from "./calendar";
 import type { Appointment, CareCase, Reminder } from "./contracts";
 
@@ -17,15 +18,15 @@ export function upcomingCareReminders(cases: ReminderCase[], appointments: Appoi
       reminders.push({
         id: `dose-${record.id}-${record.courseId}-${today}`, kind: "dose", caseId: record.id, date: today,
         title: "Pengingat minum obat",
-        message: "Setelah minum obat sesuai jadwal dari Puskesmas, tandai di kalender Anda.",
+        message: "Catat di kalender setelah minum obat.",
       });
     }
     const overdueDate = record.overdueDates.at(-1);
     if (overdueDate) {
       reminders.push({
         id: `overdue-${record.id}-${record.courseId}-${overdueDate}`, kind: "overdue", caseId: record.id, date: overdueDate,
-        title: "Ada catatan obat yang belum diisi",
-        message: "Periksa kalender dan hubungi Puskesmas jika ada dosis yang terlewat atau Anda perlu bantuan.",
+        title: "Dosis belum tercatat",
+        message: "Periksa kalender. Hubungi Puskesmas jika ada dosis terlewat atau Anda perlu bantuan.",
       });
     }
   }
@@ -35,27 +36,20 @@ export function upcomingCareReminders(cases: ReminderCase[], appointments: Appoi
     if (visit.status !== "scheduled" || visit.date < today || !appointmentCaseIds.has(visit.caseId)) continue;
     const { location, rescheduled, text } = readAppointmentNotes(visit.notes);
     const scheduleDay = visit.scheduleChangedAt ? localDay(new Date(visit.scheduleChangedAt)) : null;
-    const schedule = `Kontrol ${displayDay(visit.date)} pukul ${visit.time} WIB${location ? " di " + location : ""}.`;
+    const schedule = [formatVisitDate(visit.date), visit.time && formatVisitTime(visit.time)].filter(Boolean).join(" · ");
     const reminder = { kind: "appointment" as const, caseId: visit.caseId, date: visit.date };
-    const key = `appointment-${visit.caseId}-${visit.id}-${visit.scheduleVersion}-${visit.date}-${visit.time}`;
+    const message = [schedule, location || "Konfirmasi lokasi dengan Puskesmas.", text].filter(Boolean).join("\n");
+    const key = appointmentReminderKey(visit);
     if (rescheduled || visit.scheduleVersion > 1) {
-      reminders.push({ ...reminder, id: `${key}-changed`, title: "Jadwal kontrol diubah",
-        message: [schedule, text].filter(Boolean).join(" ") });
+      reminders.push({ ...reminder, id: `${key}-changed`, title: "Jadwal kontrol diubah", message });
     }
     for (const days of [3, 1]) {
       const dueDate = offsetDays(visit.date, -days);
       if (dueDate <= today && (!scheduleDay || dueDate >= scheduleDay)) {
-        reminders.push({ ...reminder, id: `${key}-h${days}`, title: `Jadwal kontrol Anda · H-${days}`,
-          message: [schedule, text].filter(Boolean).join(" ") });
+        reminders.push({ ...reminder, id: `${key}-h${days}`, title: `Jadwal kontrol · H-${days}`, message });
       }
     }
   }
 
   return reminders;
-}
-
-const dateLabel = new Intl.DateTimeFormat("id-ID", { dateStyle: "long", timeZone: "UTC" });
-
-function displayDay(date: string) {
-  return dateLabel.format(new Date(`${date}T00:00:00Z`));
 }

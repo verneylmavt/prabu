@@ -18,7 +18,7 @@ function json(body: unknown, status = 200) {
 function errorResponse(error: unknown) {
   if (error instanceof ActionError) return json({ error: error.message }, error.status);
   console.error("TB workspace backend error", error instanceof Error ? error.name : "Unknown error");
-  return json({ error: "Terjadi kesalahan. Silakan coba lagi." }, 500);
+  return json({ error: "Terjadi kesalahan. Coba lagi." }, 500);
 }
 
 async function retryVideoCleanup(db: Connection) {

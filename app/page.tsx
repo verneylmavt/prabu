@@ -1,4 +1,4 @@
-import { BookOpenText, ArrowRight, ChevronRight, CircleHelp, MapPin, Wind, Pill, Stethoscope } from "lucide-react";
+import { ChevronDown, ChevronRight, CircleHelp, MapPin, Pill, Stethoscope, Wind } from "lucide-react";
 import Link from "next/link";
 import { ServiceShortcuts } from "@/components/service-shortcuts";
 import { ClinicSummary, PublicFooter, PublicHeader } from "@/components/site";
@@ -21,23 +21,23 @@ export default function Home() {
         </header>
         <div className="home-columns">
           <ServiceShortcuts />
-          <ClinicSummary />
-          <section className="topic-index" aria-labelledby="topic-title">
-            <h2 id="topic-title">Panduan warga</h2>
-            <ul>
-              {guides.map(({ name, anchor, icon: Icon }) => (
-                <li key={anchor}><Link href={`/kenali-tb#${anchor}`}><span className="topic-icon"><Icon size={21} aria-hidden="true" /></span>{name}<ChevronRight size={18} aria-hidden="true" /></Link></li>
-              ))}
-            </ul>
-          </section>
-          <Link href="/kenali-tb" className="guide-feature">
-            <div className="feature-text">
-              <h2>Kenali TB</h2>
-              <p>Kenali gejalanya dan kapan perlu periksa.</p>
-              <span className="feature-link">Baca panduan <ArrowRight size={16} aria-hidden="true" /></span>
-            </div>
-            <BookOpenText className="guide-book-icon" aria-hidden="true" strokeWidth={1.5} />
-          </Link>
+          <div className="home-information">
+            <ClinicSummary />
+            <details className="topic-index">
+              <summary>Panduan warga <ChevronDown size={19} aria-hidden="true" /></summary>
+              <ul>
+                {guides.map(({ name, anchor, icon: Icon }) => (
+                  <li key={anchor}>
+                    <Link href={`/kenali-tb#${anchor}`}>
+                      <Icon className="topic-icon" size={21} aria-hidden="true" />
+                      {name}
+                      <ChevronRight className="topic-arrow" size={18} aria-hidden="true" />
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </details>
+          </div>
         </div>
       </main>
       <PublicFooter />

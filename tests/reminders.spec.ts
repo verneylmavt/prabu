@@ -21,6 +21,14 @@ test("medication reminders enter at 08.00 WIB and disappear after today’s dose
   expect(upcomingCareReminders([{ ...caseWithDose, status: "pending" }], [], at)).toHaveLength(1);
 });
 
+test("an overdue reminder describes the missing record and keeps its read identity", () => {
+  const now = new Date("2026-12-09T01:00:00.000Z");
+  const overdue = upcomingCareReminders([{ ...caseWithDose, overdueDates: ["2026-12-08"] }], [], now)
+    .find(({ kind }) => kind === "overdue");
+
+  expect(overdue).toMatchObject({ id: "overdue-2-3-2026-12-08", date: "2026-12-08", title: "Dosis belum tercatat" });
+});
+
 test("appointment reminders open on H-3 and H-1 with separate read identities", () => {
   const ids = (iso: string) => upcomingCareReminders([caseWithDose], [visit()], new Date(iso))
     .filter(({ kind }) => kind === "appointment").map(({ id }) => id);
@@ -42,10 +50,14 @@ test("a newly scheduled appointment posts only reminders due since booking", () 
 });
 
 test("rescheduling announces the new visit and skips reminder dates already past", () => {
-  const changed = visit({ scheduleVersion: 2, scheduleChangedAt: "2026-12-09T02:00:00.000Z", notes: "Jadwal kontrol telah diubah.\nLokasi: Puskesmas Driyorejo" });
+  const changed = visit({ scheduleVersion: 2, scheduleChangedAt: "2026-12-09T02:00:00.000Z", notes: "Jadwal kontrol telah diubah.\nLokasi: Puskesmas Driyorejo\nLoket 2" });
   const after = (iso: string, appointment: Appointment = changed) => upcomingCareReminders([caseWithDose], [appointment], new Date(iso))
     .filter(({ kind }) => kind === "appointment");
-  expect(after("2026-12-09T04:00:00.000Z").map(({ id }) => id)).toEqual(["appointment-2-20-2-2026-12-11-10:00-changed"]);
+  expect(after("2026-12-09T04:00:00.000Z")).toMatchObject([{
+    id: "appointment-2-20-2-2026-12-11-10:00-changed",
+    title: "Jadwal kontrol diubah",
+    message: "Jumat, 11 Des 2026 · 10.00 WIB\nPuskesmas Driyorejo\nLoket 2",
+  }]);
   expect(after("2026-12-09T17:00:00.000Z").map(({ id }) => id)).toEqual([
     "appointment-2-20-2-2026-12-11-10:00-changed", "appointment-2-20-2-2026-12-11-10:00-h1",
   ]);

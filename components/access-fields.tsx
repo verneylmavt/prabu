@@ -1,6 +1,7 @@
 "use client";
 
-import { ChevronDown } from "lucide-react";
+import { ArrowLeft, ChevronDown } from "lucide-react";
+import Link from "next/link";
 import type { InputHTMLAttributes, ReactNode } from "react";
 
 type AccessControl = HTMLInputElement | HTMLSelectElement;
@@ -8,22 +9,22 @@ export type FieldErrors = Record<string, string>;
 
 export function fieldMessage(control: AccessControl): string {
   const { name, value, validity } = control;
-  if (validity.badInput) return "Masukkan angka yang valid.";
+  if (validity.badInput) return "Masukkan angka.";
   const password = name === "password" || name === "confirmPassword";
   if (control.required && !(password ? value : value.trim())) {
-    return control instanceof HTMLSelectElement ? "Pilih salah satu opsi." : "Kolom ini wajib diisi.";
+    return "Wajib diisi.";
   }
-  if (name === "nik" && validity.patternMismatch) return "Masukkan 16 angka sesuai NIK.";
-  if (name === "phone" && !/^\+?\d{8,16}$/.test(value.replace(/[\s().-]/g, ""))) return "Masukkan nomor HP berisi 8 sampai 16 angka.";
-  if (name === "email" && (validity.typeMismatch || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value))) return "Masukkan alamat email yang valid.";
-  if (name === "dateOfBirth" && validity.rangeOverflow) return "Tanggal lahir tidak boleh melewati hari ini.";
+  if (name === "nik" && validity.patternMismatch) return "NIK harus 16 digit.";
+  if (name === "phone" && !/^\+?\d{8,16}$/.test(value.replace(/[\s().-]/g, ""))) return "Nomor HP harus 8–16 digit.";
+  if (name === "email" && (validity.typeMismatch || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value))) return "Email tidak valid.";
+  if (name === "dateOfBirth" && validity.rangeOverflow) return "Pilih hari ini atau sebelumnya.";
   if (control instanceof HTMLInputElement) {
-    if (password && value.length < control.minLength) return "Gunakan minimal 8 karakter.";
-    if (validity.rangeUnderflow || validity.rangeOverflow) return `Masukkan angka antara ${control.min} dan ${control.max}.`;
+    if (password && value.length < control.minLength) return `Minimal ${control.minLength} karakter.`;
+    if (validity.rangeUnderflow || validity.rangeOverflow) return `Masukkan angka ${control.min}–${control.max}.`;
   }
   if (name === "confirmPassword" && value !== new FormData(control.form ?? undefined).get("password")) return "Kata sandi harus sama.";
-  if (validity.stepMismatch) return "Gunakan paling banyak satu angka di belakang koma.";
-  return validity.valid ? "" : "Periksa kembali isian ini.";
+  if (validity.stepMismatch) return "Maksimal satu angka di belakang koma.";
+  return validity.valid ? "" : "Periksa isian ini.";
 }
 
 export function validateAccessForm(form: HTMLFormElement) {
@@ -38,6 +39,14 @@ export function validateAccessForm(form: HTMLFormElement) {
     }
   }
   return { errors, firstInvalid };
+}
+
+export function AccountBackLink({ href, label }: { href: string; label: string }) {
+  return (
+    <Link className="account-back" href={href} aria-label={label} title={label}>
+      <ArrowLeft size={19} aria-hidden="true" />
+    </Link>
+  );
 }
 
 type AccessFieldProps = InputHTMLAttributes<HTMLInputElement> & {

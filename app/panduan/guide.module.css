@@ -171,6 +171,14 @@
   text-underline-offset: 0.15em;
 }
 
+.control svg {
+  display: inline-block;
+  width: 1em;
+  height: 1em;
+  margin-inline-end: .25em;
+  vertical-align: -.13em;
+}
+
 .questions {
   margin-top: 16px;
   padding: 0 12px;

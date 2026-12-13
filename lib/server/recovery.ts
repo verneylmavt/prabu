@@ -99,7 +99,7 @@ async function recoveryRequest(request: NextRequest, operation: (
   } catch (error) {
     if (error instanceof ActionError) return json({ error: error.message }, error.status);
     console.error("TB recovery backend error");
-    return json({ error: "Terjadi kesalahan. Silakan coba lagi." }, 500);
+    return json({ error: "Terjadi kesalahan. Coba lagi." }, 500);
   }
 }
 

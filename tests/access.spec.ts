@@ -8,6 +8,7 @@ test("entry exposes each role and Warga use their saved village at sign-in", asy
   await page.getByRole("link", { name: "Warga", exact: true }).click();
   await expect(page.getByLabel("Email", { exact: true })).toBeVisible();
   await expect(page.getByRole("combobox", { name: "Desa", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Daftar akun warga", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Coba dengan akun contoh" })).toBeVisible();
 });
 
@@ -17,13 +18,13 @@ test("registration exposes each invalid field and preserves the screening destin
 
   const name = page.getByLabel("Nama lengkap");
   await expect(name).toBeFocused();
-  await expect(name).toHaveAccessibleDescription("Kolom ini wajib diisi.");
+  await expect(name).toHaveAccessibleDescription("Wajib diisi.");
   await name.fill("Warga Uji");
   await expect(name).not.toHaveAttribute("aria-invalid", "true");
 
   const nik = page.getByLabel("NIK", { exact: true });
   await nik.fill("123");
-  await expect(nik).toHaveAccessibleDescription("Masukkan 16 angka sesuai NIK.");
+  await expect(nik).toHaveAccessibleDescription("NIK harus 16 digit.");
   await nik.fill("0000000000000000");
   await expect(nik).not.toHaveAttribute("aria-invalid", "true");
 
@@ -32,14 +33,14 @@ test("registration exposes each invalid field and preserves the screening destin
   await expect(phone).not.toHaveAttribute("aria-invalid", "true");
   const email = page.getByLabel("Email", { exact: true });
   await email.fill("warga@invalid");
-  await expect(email).toHaveAccessibleDescription("Masukkan alamat email yang valid.");
+  await expect(email).toHaveAccessibleDescription("Email tidak valid.");
   await email.fill("warga@example.test");
   await expect(email).not.toHaveAttribute("aria-invalid", "true");
 
   const dateOfBirth = page.getByLabel("Tanggal lahir");
-  await expect(dateOfBirth).toHaveAccessibleDescription("Kolom ini wajib diisi.");
+  await expect(dateOfBirth).toHaveAccessibleDescription("Wajib diisi.");
   await dateOfBirth.fill("2099-01-01");
-  await expect(dateOfBirth).toHaveAccessibleDescription("Tanggal lahir tidak boleh melewati hari ini.");
+  await expect(dateOfBirth).toHaveAccessibleDescription("Pilih hari ini atau sebelumnya.");
   await dateOfBirth.fill("1999-12-31");
   await expect(dateOfBirth).not.toHaveAttribute("aria-invalid", "true");
 
@@ -73,6 +74,8 @@ test("an assigned test inbox opens a one-time link for a registered Warga", asyn
   await page.goto("/masuk?mode=login");
   await page.getByRole("link", { name: "Lupa kata sandi" }).click();
   const recovery = page.getByRole("region", { name: "Lupa kata sandi" });
+  await expect(recovery.getByText("Masukkan email akun Warga.", { exact: true })).toBeVisible();
+  await expect(recovery.getByRole("link", { name: "Kembali ke halaman masuk" })).toHaveAttribute("href", "/masuk?mode=login");
   await recovery.getByLabel("Email", { exact: true }).fill(email);
   await recovery.getByRole("button", { name: "Kirim tautan" }).click();
   await expect(recovery.getByRole("status")).toContainText("kotak masuk uji");
@@ -120,6 +123,34 @@ test("the role chooser is visible while workspace data loads", async ({ page }) 
   } finally {
     release();
   }
+});
+
+test("the guest screening intro appears only on question one while the demo warning stays visible", { tag: "@cross-browser" }, async ({ page }) => {
+  await page.goto("/masuk?tujuan=screening");
+  const screening = page.getByRole("region", { name: "Skrining mandiri" });
+  const back = screening.getByRole("link", { name: "Kembali ke Beranda" });
+  await expect(back).toHaveAttribute("title", "Kembali ke Beranda");
+  await expect(back).toHaveAttribute("href", "/");
+  await expect(back).toHaveText("");
+  await expect(back).toHaveCSS("width", "44px");
+  await expect(back).toHaveCSS("height", "44px");
+  await back.focus();
+  await expect(back).toBeFocused();
+  await expect(back).toHaveCSS("outline-style", "solid");
+
+  const intro = screening.getByText("Masuk atau daftar untuk mengirim jawaban ke Puskesmas.", { exact: true });
+  const warning = screening.getByText("Ini versi demo. Gunakan data fiktif.", { exact: true });
+  await expect(intro).toBeVisible();
+  await expect(warning).toBeVisible();
+
+  await screening.getByRole("radio", { name: "Tidak", exact: true }).check();
+  await screening.getByRole("button", { name: "Lanjut", exact: true }).click();
+  await expect(intro).toHaveCount(0);
+  await expect(warning).toBeVisible();
+  await expect(screening.getByRole("button", { name: "Masuk", exact: true })).toBeVisible();
+
+  await screening.getByRole("button", { name: "Kembali", exact: true }).click();
+  await expect(intro).toBeVisible();
 });
 
 test("retrying a failed workspace load keeps the guest screening draft", async ({ page }) => {

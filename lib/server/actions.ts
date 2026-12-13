@@ -98,7 +98,7 @@ function clock(value: unknown): string {
 
 function medicationCode(value: unknown): string {
   if (typeof value !== "string" || !/^\d{4,20}$/.test(value.trim())) {
-    throw new ActionError("Nomor obat harus berisi 4 sampai 20 angka.");
+    throw new ActionError("Nomor obat harus 4–20 digit.");
   }
   return value.trim();
 }
@@ -127,9 +127,9 @@ function measurement(value: unknown, label: string, minimum: number, maximum: nu
 
 function personIdentity(data: Payload) {
   const nik = inputText(data.nik, "NIK", 16);
-  if (!/^\d{16}$/.test(nik)) throw new ActionError("NIK harus berisi 16 angka.");
+  if (!/^\d{16}$/.test(nik)) throw new ActionError("NIK harus 16 digit.");
   const enteredPhone = inputText(data.phone, "Nomor telepon", 30).replace(/[\s().-]/g, "");
-  if (!/^\+?\d{8,16}$/.test(enteredPhone)) throw new ActionError("Nomor telepon harus berisi 8 sampai 16 angka.");
+  if (!/^\+?\d{8,16}$/.test(enteredPhone)) throw new ActionError("Nomor telepon harus 8–16 digit.");
   const phone = enteredPhone.replace(/^(?:\+62|62)(?=8)/, "0");
   const villageId = inputText(data.villageId, "Desa", 40);
   if (!villages.some((village) => village.id === villageId)) throw new ActionError("Pilih desa yang tersedia.");
@@ -611,7 +611,7 @@ async function staffAction(db: Database, action: string, data: Payload, user: Us
       if (!appointment) throw new ActionError("Jadwal kontrol tidak ditemukan.", 404);
       checkCaseReference(data, Number(appointment.caseId), String(appointment.caseCreatedAt));
       if (data.scheduleVersion !== undefined && id(data.scheduleVersion) !== appointment.scheduleVersion) {
-        throw new ActionError("Jadwal kontrol telah berubah. Muat ulang halaman untuk melanjutkan.", 409);
+        throw new ActionError("Jadwal kontrol berubah. Muat ulang halaman.", 409);
       }
       if (appointment.closedAt) throw new ActionError("Riwayat jadwal kontrol hanya dapat dilihat.", 409);
       const status = choice(data.status, appointmentStatuses, "Status kontrol");
@@ -687,7 +687,7 @@ export async function performAction(db: Connection, user: User | null, body: unk
   const action = inputText(data.action, "Tindakan", 50);
   const auth = authenticatingActions.find((item) => item === action);
   if (auth) return await authenticate(db, auth, data, previousToken);
-  if (!user) throw new ActionError("Silakan masuk terlebih dahulu.", 401);
+  if (!user) throw new ActionError("Masuk terlebih dahulu.", 401);
   if (user.role === "kader") throw new ActionError("Kader hanya dapat melihat data desa yang ditugaskan.", 403);
 
   const codeAttempt = user.role === "resident" && action === "activate-treatment" ? `medication-code:${user.id}` : null;

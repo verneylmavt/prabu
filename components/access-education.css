@@ -8,19 +8,34 @@
 .tb-guide { max-width: 900px; }
 
 .account-intro { margin-bottom: 24px; }
+.account-heading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
 .account-intro h1, .guide-intro h1 {
-  font-size: clamp(1.875rem, 4vw, 2.5rem);
+  font-size: clamp(1.5rem, 7.5vw, 1.875rem);
   font-weight: 790;
   line-height: 1.12;
   letter-spacing: -.045em;
 }
-.account-intro p, .guide-intro p {
+.account-intro p {
   max-width: 48ch;
   margin-top: 8px;
   color: var(--muted);
   line-height: 1.6;
 }
-.account-back, .account-link, .account-switch :is(a, button), .guide-sources a {
+.account-back {
+  display: grid;
+  flex: 0 0 44px;
+  width: 44px;
+  height: 44px;
+  place-items: center;
+  border-radius: 8px;
+  color: var(--ink);
+}
+.account-back:hover { background: var(--brand-soft); color: var(--brand-strong); }
+.account-link, .account-switch :is(a, button), .guide-sources a {
   display: inline-flex;
   align-items: center;
   min-height: 44px;
@@ -29,8 +44,7 @@
   font-size: .875rem;
   font-weight: 720;
 }
-.account-back { margin-bottom: 10px; }
-.account-back:hover, .account-link:hover, .account-switch :is(a, button):hover, .guide-sources a:hover {
+.account-link:hover, .account-switch :is(a, button):hover, .guide-sources a:hover {
   text-decoration: underline;
   text-underline-offset: 3px;
 }
@@ -166,32 +180,14 @@
   border-radius: 20px;
   background: var(--surface);
 }
-.guest-screening-heading {
-  display: flex;
-  align-items: center;
-  margin-inline-start: -10px;
+.guest-screening .account-heading {
+  gap: 0;
+  margin-inline-start: -6px;
   padding-inline-end: 60px;
 }
-.guest-screening-heading h1 {
+.guest-screening .account-heading h1 {
   font-size: clamp(1.0625rem, 4.9vw, 1.375rem);
   letter-spacing: -.032em;
-}
-.guest-screening-heading .account-back {
-  flex: 0 0 44px;
-  justify-content: center;
-  margin: 0;
-  border-radius: 8px;
-  color: var(--ink);
-}
-.guest-screening-heading .account-back:hover { background: var(--brand-soft); color: var(--brand-strong); }
-.guest-screening-heading .account-back span, .guest-screening .guest-signin span {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  margin: -1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
 }
 .guest-screening .account-intro { margin-bottom: 16px; }
 .guest-screening .account-intro p { font-size: .875rem; }
@@ -199,6 +195,11 @@
   padding: 0;
   border-radius: 0;
   background: transparent;
+}
+.guest-screening .resident-screening-intro {
+  color: var(--muted);
+  font-size: .875rem;
+  line-height: 1.5;
 }
 .guest-screening .resident-actions { gap: 8px; }
 .guest-screening .guest-signin {
@@ -216,23 +217,16 @@
 .guest-screening .resident-invalid { color: var(--danger); font-size: .875rem; }
 
 .guide-intro {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: clamp(10px, 5vw, 52px);
-  padding: clamp(18px, 5vw, 44px);
+  justify-content: space-between;
+  gap: 16px;
+  padding: clamp(18px, 4vw, 32px);
   border-radius: 22px;
   background: var(--hero-paper);
   color: var(--hero-ink);
 }
-.guide-intro p { max-width: 40ch; }
-.guide-hero-book {
-  width: clamp(48px, 13vw, 105px);
-  height: auto;
-  margin-inline-end: clamp(0px, calc(12vw - 48px), 24px);
-  color: var(--brand-strong);
-}
-.guide-start { margin-top: 18px; }
 .guide-content { display: grid; gap: 28px; margin-top: clamp(22px, 4vw, 36px); }
 .guide-question { scroll-margin-top: 16px; border-bottom: 1px solid var(--line); }
 .guide-question summary {
@@ -247,11 +241,10 @@
   list-style: none;
 }
 .guide-question summary::-webkit-details-marker { display: none; }
-.guide-question summary:hover, .guide-question[open] summary, .guide-topic-icon { color: var(--brand-strong); }
-.guide-toggle { margin-inline-start: auto; color: var(--muted); }
+.guide-question summary:hover, .guide-question[open] summary { color: var(--brand-strong); }
+.guide-toggle { flex-shrink: 0; margin-inline-start: auto; color: var(--muted); }
 .guide-question[open] .guide-toggle { transform: rotate(180deg); color: var(--brand-strong); }
 .guide-question p { max-width: 64ch; margin-bottom: 16px; color: var(--muted); line-height: 1.65; }
-.guide-questions .guide-question p { margin-inline-start: 32px; }
 .guide-sources {
   padding: 16px 20px 8px;
   border-radius: 16px;
@@ -269,6 +262,7 @@
 }
 
 @media (min-width: 760px) {
+  .account-intro h1, .guide-intro h1 { font-size: clamp(1.875rem, 4vw, 2.5rem); }
   .guide-content {
     grid-template-columns: minmax(0, 1fr) minmax(210px, 26%);
     grid-template-areas: "questions sources" "faq sources";

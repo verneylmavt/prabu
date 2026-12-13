@@ -62,9 +62,13 @@ test("kader sees only the assigned village, read-only screening, and side-effect
   await expect(page.getByText("Kesambenwetan", { exact: true })).toBeVisible();
   await expect(page.getByRole("combobox", { name: "Filter desa" })).toHaveCount(0);
   await page.getByRole("link", { name: "Skrining", exact: true }).click();
+  const filter = page.getByRole("button", { name: "Filter", exact: true });
+  await expect(filter).toHaveAttribute("aria-expanded", "false");
+  await filter.click();
   await expect(page.getByRole("combobox", { name: "Kelompok usia", exact: true })).toBeVisible();
   await expect(page.getByRole("combobox", { name: "HIV", exact: true })).toHaveCount(0);
   await expect(page.getByRole("combobox", { name: "Diabetes", exact: true })).toHaveCount(0);
+  await filter.click();
 
   const ownVillageRecord = page.getByRole("button", { name: /Tri Mulyani/ });
   await expect(ownVillageRecord).toBeVisible();
@@ -83,14 +87,27 @@ test("kader sees only the assigned village, read-only screening, and side-effect
   const { data } = await workspaceResult.json() as { data: Workspace };
   expect(data.screenings.every(({ person }) => person.villageId === "kesamben-wetan")).toBeTruthy();
   const screening = data.screenings.find(({ person }) => person.name === "Tri Mulyani");
-  expect(screening).toBeDefined();
+  if (!screening) throw new Error("Missing seeded screening for Tri Mulyani");
+  const facts = page.locator(".staff-biodata");
+  const disclosure = facts.locator("summary");
+  await expect(disclosure).toContainText("Kesambenwetan");
+  await expect(disclosure).toContainText(`NIK •••• ${screening.person.nik.slice(-4)}`);
+  await expect(facts.getByText(screening.person.nik, { exact: true })).toBeHidden();
+  await disclosure.focus();
+  await page.keyboard.press("Enter");
+  await expect(facts.getByText(screening.person.nik, { exact: true })).toBeVisible();
+  await expect(facts.getByText("Kelompok usia", { exact: true })).toBeVisible();
+  await page.keyboard.press("Enter");
+  await expect(facts.getByText(screening.person.nik, { exact: true })).toBeHidden();
   const rejected = await page.request.post("/api/workspace", { data: {
-    action: "update-screening", screeningId: screening?.id, status: "positive_so",
+    action: "update-screening", screeningId: screening.id, status: "positive_so",
   } });
   expect(rejected.status()).toBe(403);
 
   await page.getByRole("link", { name: "Pasien", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Pasien TB", exact: true })).toBeVisible();
+  await expect(filter).toHaveAttribute("aria-expanded", "false");
+  await filter.click();
   await expect(page.getByRole("combobox", { name: "Kelompok usia", exact: true })).toBeVisible();
   await expect(page.getByRole("combobox", { name: "HIV", exact: true })).toHaveCount(0);
   expect(data.cases.every((record) => !Object.hasOwn(record, "health") && !Object.hasOwn(record, "dateOfBirth"))).toBeTruthy();
@@ -118,6 +135,7 @@ test("staff can switch villages, and village scope survives navigation", async (
   const rina = page.getByRole("button", { name: /Rina Lestari/ });
   const result = page.getByRole("combobox", { name: "Status pemeriksaan", exact: true });
   await expect(rina).toBeVisible();
+  await page.getByRole("button", { name: "Filter", exact: true }).click();
   await result.selectOption({ label: "Belum diklasifikasikan" });
   await expect(rina).toContainText("Positif");
   await result.selectOption({ label: "Positif TB-SO" });
@@ -127,7 +145,46 @@ test("staff can switch villages, and village scope survives navigation", async (
   await expect(page.getByRole("button", { name: /Tri Mulyani/ })).toBeVisible();
   await expect(page.getByRole("button", { name: /Rina Lestari/ })).toHaveCount(0);
   await page.getByLabel("Cari data").fill("tidak ada warga dengan nama ini");
-  await expect(page.getByText("Tidak ada data yang sesuai")).toBeVisible();
+  await expect(page.getByText("Tidak ada hasil", { exact: true })).toBeVisible();
+});
+
+test("contact filters and compact biodata work in the staff split view", { tag: "@cross-browser" }, async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await signIn(page, "Petugas");
+  await page.getByRole("link", { name: "Kontak erat", exact: true }).click();
+  const list = page.getByRole("region", { name: "Daftar rekam", exact: true });
+  const search = list.getByRole("searchbox", { name: "Cari data", exact: true });
+  const filter = list.getByRole("button", { name: "Filter", exact: true });
+  await expect(filter).toHaveAttribute("aria-expanded", "false");
+  await search.fill("Budi Santoso");
+  const row = list.getByRole("button", { name: /^Budi Santoso/ });
+  await row.click();
+  await expect(row).toHaveAttribute("aria-current", "true");
+  await expect(filter).toHaveAttribute("aria-expanded", "false");
+  await filter.focus();
+  await page.keyboard.press("Enter");
+  await expect(filter).toBeFocused();
+  const status = list.getByRole("combobox", { name: "Status", exact: true });
+  await status.selectOption("assessmentNegative");
+  await expect(list.getByRole("combobox", { name: "Kelompok usia", exact: true })).toHaveCount(0);
+  await filter.click();
+  await expect(list.getByRole("group", { name: "Filter aktif", exact: true })).toHaveText("Negatif");
+  await expect(search).toHaveValue("Budi Santoso");
+  await expect(row).toHaveAttribute("aria-current", "true");
+  const response = await page.request.get("/api/workspace");
+  const { data } = await response.json() as { data: Workspace };
+  const contact = data.cases.find(({ kind, person }) => kind === "contact" && person.name === "Budi Santoso");
+  if (!contact) throw new Error("Missing seeded contact for Budi Santoso");
+  const facts = page.locator(".staff-biodata");
+  await expect(facts.locator("summary")).toContainText(`Kesambenwetan · NIK •••• ${contact.person.nik.slice(-4)}`);
+  await expect(facts.getByText(contact.person.nik, { exact: true })).toBeHidden();
+  await facts.getByText("Biodata", { exact: true }).click();
+  await expect(facts.getByText(contact.person.nik, { exact: true })).toBeVisible();
+  await expect(facts.getByText("Kelompok usia", { exact: true })).toHaveCount(0);
+  await page.getByRole("button", { name: "Kembali ke daftar", exact: true }).click();
+  await expect(row).toBeFocused();
+  await expect(filter).toHaveAttribute("aria-expanded", "false");
+  await expect(list.getByRole("group", { name: "Filter aktif", exact: true })).toHaveText("Negatif");
 });
 
 test("staff can see all seven medication calendar columns at 320px", async ({ page }) => {
@@ -198,6 +255,8 @@ test("staff enrolls a clinical patient while pending, confirms a later subtype, 
   await page.getByRole("combobox", { name: "Filter desa" }).selectOption(villageId);
   await page.getByRole("link", { name: "Skrining", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Skrining mandiri", exact: true })).toBeVisible();
+  const filter = page.getByRole("button", { name: "Filter", exact: true });
+  await filter.click();
   const screeningRow = page.getByRole("button", { name: new RegExp("^" + name) });
   const resultFilter = page.getByRole("combobox", { name: "Status pemeriksaan", exact: true });
   const hivFilter = page.getByRole("combobox", { name: "HIV", exact: true });
@@ -213,7 +272,11 @@ test("staff enrolls a clinical patient while pending, confirms a later subtype, 
   await hivFilter.selectOption("yes");
   await diabetesFilter.selectOption("no");
   await page.getByRole("combobox", { name: "Kelompok usia", exact: true }).selectOption("adult");
-  await expect(screeningRow).toContainText("HIV Ya · Diabetes Tidak");
+  await expect(screeningRow).toContainText("Dewasa");
+  await filter.click();
+  const activeFilters = page.getByRole("group", { name: "Filter aktif", exact: true });
+  await expect(activeFilters.getByText("HIV: Ya", { exact: true })).toBeVisible();
+  await expect(activeFilters.getByText("Diabetes: Tidak", { exact: true })).toBeVisible();
   await screeningRow.click();
   const answers = page.getByRole("heading", { name: "Jawaban skrining" }).locator("..");
   await expect(answers.getByRole("listitem")).toHaveCount(16);
@@ -221,7 +284,7 @@ test("staff enrolls a clinical patient while pending, confirms a later subtype, 
   const screeningStatus = page.getByRole("combobox", { name: "Status pemeriksaan", exact: true });
   await expect(screeningStatus).toHaveValue("unexamined");
   await screeningStatus.selectOption("pending");
-  await expect(page.getByText("Warga sudah menjalani tes dan hasilnya masih ditunggu.", { exact: true })).toBeVisible();
+  await expect(page.getByText("Tes sudah dilakukan. Hasil masih ditunggu.", { exact: true })).toBeVisible();
   await page.getByLabel("Keterangan", { exact: true }).fill("Sampel pemeriksaan sintetis sudah diterima.");
   await page.getByRole("button", { name: "Simpan hasil", exact: true }).click();
   await expect(page.getByText("Menunggu hasil", { exact: true }).filter({ visible: true })).toBeVisible();
@@ -269,7 +332,7 @@ test("staff enrolls a clinical patient while pending, confirms a later subtype, 
   await page.getByText("Tindak lanjuti laporan", { exact: true }).click();
   await page.getByLabel("Status laporan", { exact: true }).selectOption("reviewed");
   await page.getByLabel("Catatan internal", { exact: true }).fill(internalNote);
-  await page.getByRole("button", { name: "Simpan tindak lanjut laporan", exact: true }).click();
+  await page.getByRole("button", { name: "Simpan tindak lanjut", exact: true }).click();
   await expect(page.getByText("Tindak lanjut laporan tersimpan.", { exact: true })).toBeVisible();
   const residentReview = await request.get("/api/workspace");
   const { data: residentState } = await residentReview.json() as { data: Workspace };
@@ -280,7 +343,7 @@ test("staff enrolls a clinical patient while pending, confirms a later subtype, 
   await page.getByLabel("Jam kontrol", { exact: true }).fill("14:35");
   await page.getByLabel("Lokasi kontrol (opsional)", { exact: true }).fill("Gedung A");
   await page.getByRole("button", { name: "Simpan jadwal", exact: true }).click();
-  const appointment = page.getByRole("listitem").filter({ hasText: "14:35 WIB" });
+  const appointment = page.getByRole("listitem").filter({ hasText: "14.35 WIB" });
   await expect(appointment).toBeVisible();
   await appointment.getByText("Ubah jadwal atau kehadiran", { exact: true }).click();
   await appointment.getByLabel("Jam kontrol", { exact: true }).fill("15:05");
@@ -288,7 +351,7 @@ test("staff enrolls a clinical patient while pending, confirms a later subtype, 
   await expect(appointment.getByLabel("Lokasi kontrol (opsional)", { exact: true })).toHaveValue("Gedung A");
   await appointment.getByLabel("Lokasi kontrol (opsional)", { exact: true }).fill("Gedung B");
   await appointment.getByRole("button", { name: "Simpan perubahan", exact: true }).click();
-  const moved = page.getByRole("listitem").filter({ hasText: "15:05 WIB" });
+  const moved = page.getByRole("listitem").filter({ hasText: "15.05 WIB" });
   await expect(moved.getByText("Dijadwalkan ulang", { exact: true })).toBeVisible();
   await moved.getByText("Ubah jadwal atau kehadiran", { exact: true }).click();
   await expect(moved.getByLabel("Lokasi kontrol (opsional)", { exact: true })).toHaveValue("Gedung B");
@@ -305,9 +368,11 @@ test("staff enrolls a clinical patient while pending, confirms a later subtype, 
 
   await page.getByRole("link", { name: "Skrining", exact: true }).click();
   // The screening changed status while the original list kept its filters.
+  await filter.click();
   await expect(resultFilter).toHaveValue("unexamined");
   await expect(screeningRow).toHaveCount(0);
   await resultFilter.selectOption("");
+  await filter.click();
   await screeningRow.click();
   await screeningStatus.selectOption("positive_ro");
   await page.getByLabel("Keterangan", { exact: true }).fill("Hasil contoh dikonfirmasi oleh petugas uji.");
@@ -380,7 +445,8 @@ test("staff enrolls a clinical patient while pending, confirms a later subtype, 
     await page.getByText("Koreksi data untuk penautan", { exact: true }).click();
     await page.getByLabel("Nomor telepon kontak", { exact: true }).fill(correctPhone);
     await page.getByRole("button", { name: "Simpan koreksi", exact: true }).click();
-    await expect(page.getByText(correctPhone, { exact: true })).toBeVisible();
+    await page.locator(".staff-biodata summary").click();
+    await expect(page.locator(".staff-biodata").getByText(correctPhone, { exact: true })).toBeVisible();
     await linkAccount.click();
     await expect(page.getByText("Terhubung", { exact: true })).toBeVisible();
 
@@ -405,7 +471,7 @@ test("staff enrolls a clinical patient while pending, confirms a later subtype, 
     await page.getByLabel("Tanggal kontrol", { exact: true }).fill(offsetDays(resident.today, 2));
     await page.getByLabel("Jam kontrol", { exact: true }).fill("08:45");
     await page.getByRole("button", { name: "Simpan jadwal", exact: true }).click();
-    const preventiveAppointment = page.getByRole("listitem").filter({ hasText: "08:45 WIB" });
+    const preventiveAppointment = page.getByRole("listitem").filter({ hasText: "08.45 WIB" });
     await expect(preventiveAppointment.getByText("Terjadwal", { exact: true }).filter({ visible: true })).toBeVisible();
 
     await assessmentStatus.selectOption("positive");
@@ -453,6 +519,8 @@ test("staff filters care records by creation, first dose, and overlapping treatm
   const from = page.getByLabel("Dari tanggal", { exact: true });
   const to = page.getByLabel("Sampai tanggal", { exact: true });
   const basis = page.getByRole("combobox", { name: "Dasar periode", exact: true });
+  const filter = page.getByRole("button", { name: "Filter", exact: true });
+  await filter.click();
   await from.fill(data.today);
   await to.fill(data.today);
   await expect(patient).toBeVisible();
@@ -471,6 +539,7 @@ test("staff filters care records by creation, first dose, and overlapping treatm
 
   await page.getByRole("link", { name: "Kontak erat", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Kontak erat", exact: true })).toBeVisible();
+  await filter.click();
   await basis.selectOption("firstDose");
   await from.fill(offsetDays(data.today, -6));
   await to.fill(offsetDays(data.today, -6));
@@ -481,6 +550,7 @@ test("staff filters care records by creation, first dose, and overlapping treatm
 
   await page.getByRole("link", { name: "Skrining", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Skrining mandiri", exact: true })).toBeVisible();
+  await filter.click();
   await expect(basis).toHaveCount(0);
   await from.fill(offsetDays(data.today, 1));
   await expect(page.getByRole("button", { name: /^Tri Mulyani/ })).toHaveCount(0);
@@ -494,6 +564,7 @@ test("staff verifies paused doses and starts a new course when a dose was missed
   await page.getByRole("link", { name: "Pasien", exact: true }).click();
   const patientRow = page.getByRole("button", { name: /^Dewi Anggraini/ });
   const treatmentFilter = page.getByRole("combobox", { name: "Status pengobatan", exact: true });
+  await page.getByRole("button", { name: "Filter", exact: true }).click();
   await page.getByRole("combobox", { name: "Status pasien", exact: true }).selectOption({ label: "Belum diklasifikasikan" });
   await treatmentFilter.selectOption({ label: "Mengulang" });
   await expect(patientRow).toContainText("Belum diklasifikasikan");
@@ -561,11 +632,12 @@ test("staff confirms direct enrollment, rejects duplicate patients, and permanen
   await submit.click();
   await expect(page.getByRole("heading", { name, exact: true })).toBeVisible();
   await expect(page.getByText("Pasien berhasil ditambahkan.", { exact: true })).toBeVisible();
-  await expect(page.getByText("Belum diketahui", { exact: true }).filter({ visible: true })).toBeVisible();
+  const biodata = page.locator(".staff-biodata summary");
+  await expect(biodata).toContainText("Belum diketahui");
   await expect(page.getByLabel("Tanggal lahir", { exact: true })).toHaveValue("");
   await page.getByLabel("Tanggal lahir", { exact: true }).fill("1994-11-03");
   await page.getByRole("button", { name: "Simpan profil pasien", exact: true }).click();
-  await expect(page.getByRole("region", { name: "Detail rekam" }).getByText("Dewasa", { exact: true })).toBeVisible();
+  await expect(biodata).toContainText("Dewasa");
 
   await page.getByRole("button", { name: "Kembali ke daftar", exact: true }).click();
   await page.getByRole("button", { name: "Tambah pasien", exact: true }).click();

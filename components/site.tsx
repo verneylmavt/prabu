@@ -65,8 +65,8 @@ export function ClinicSummary() {
         <p>{clinic.weekday}, {clinic.hours}</p>
       </div>
       <div className="clinic-actions">
-        <a href={clinic.phones[0].href}><Phone size={16} aria-hidden="true" /> Telepon</a>
-        <a href={clinic.map} target="_blank" rel="noreferrer"><MapPin size={16} aria-hidden="true" /> Lokasi</a>
+        <a href={clinic.phones[0].href} aria-label="Telepon" title="Telepon"><Phone size={21} aria-hidden="true" /></a>
+        <a href={clinic.map} target="_blank" rel="noreferrer" aria-label="Lokasi" title="Lokasi"><MapPin size={21} aria-hidden="true" /></a>
       </div>
     </section>
   );
@@ -92,9 +92,7 @@ export function PublicFooter() {
               <h3>Jadwal Poli TB</h3>
               <dl className="footer-hours">
                 <div><dt>{clinic.weekday}</dt><dd>{clinic.hours}</dd></div>
-                {clinic.villageDays.map((day) => (
-                  <div key={day}><dt>{day}</dt><dd>{clinic.villageHours}</dd></div>
-                ))}
+                <div><dt>{clinic.villageDays}</dt><dd>{clinic.villageHours}</dd></div>
               </dl>
               <a href={clinic.source} target="_blank" rel="noreferrer">Jadwal resmi Puskesmas <ArrowUpRight size={15} aria-hidden="true" /></a>
             </div>
@@ -113,14 +111,14 @@ export function PublicFooter() {
           </div>
         </section>
         <div className="footer-partnership">
-          <p>Hasil pengembangan tim PRABU TB, sebuah kolaborasi Fakultas Kedokteran Universitas Katolik Widya Mandala dengan Puskesmas Driyorejo Gresik</p>
+          <p>Kolaborasi Fakultas Kedokteran Universitas Katolik Widya Mandala dan Puskesmas Driyorejo Gresik.</p>
           <ul className="footer-partners" aria-label="Mitra PRABU TB">
             {partners.map(({ logo, name, width, height }) => (
               <li key={logo}><Image src={logo} alt={name} width={width} height={height} unoptimized /></li>
             ))}
           </ul>
         </div>
-        <p className="footer-creator">© 2026 PRABU TB · Aplikasi web dikembangkan oleh <a href="https://verneylmavt.com/" target="_blank" rel="noreferrer">@verneylmavt</a></p>
+        <p className="footer-creator">© 2026 PRABU TB · Dikembangkan oleh <a href="https://verneylmavt.com/" target="_blank" rel="noreferrer">@verneylmavt</a></p>
       </div>
     </footer>
   );

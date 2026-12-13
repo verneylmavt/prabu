@@ -15,9 +15,10 @@ Open [PRABU TB](http://127.0.0.1:3100) and select **Masuk**. Select **Kader Desa
 
 ## Workflows
 
-- **Warga** can open **Skrining** from the home page and answer the questionnaire before signing in. Answers stay in the current tab until the resident signs in or registers and consents to submit them for clinic review. Refreshing or closing the tab clears the unfinished guest questionnaire. A clinic-issued medication number activates the appropriate TB or preventive-treatment calendar. The resident can log today's or a previous day's dose, view follow-up appointments, and acknowledge in-app reminders.
-- **Kader** can review screenings, patient and close-contact records, and follow-up items for their assigned village. The record's **Telepon** action opens the device dialer.
+- **Warga** can open **Skrining** from the home page and answer the questionnaire before signing in. Answers stay in the current tab until the resident signs in or registers and consents to submit them for clinic review. Refreshing or closing the tab clears the unfinished guest questionnaire. Returning residents see **Riwayat skrining** first unless they have answers in progress. A clinic-issued medication number activates the appropriate TB or preventive-treatment calendar. The resident can log today's or a previous day's dose, view follow-up appointments, and acknowledge in-app reminders. Open **Pengingat** on **Beranda** for routine reminders. Missing doses and schedule changes stay visible.
+- **Kader** can review screenings, patient and close-contact records, and follow-up items for their assigned village. The **Telepon** icon opens the device dialer.
 - **Petugas** can view one village or all configured villages, record screening results, enroll confirmed patients, link close contacts to a source case, and manage treatment plans, medication numbers, appointments, and follow-up.
+- **Kader** and **Petugas** can search directly, open **Filter** to narrow the list and expand **Biodata** to see the full record.
 - **Kenali TB** is public and includes TB education with links to the Indonesian Ministry of Health and WHO.
 
 ## Decisions in this version

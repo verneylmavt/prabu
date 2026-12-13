@@ -1,4 +1,23 @@
-# PRABU responsive redesign
+# PRABU UI cleanup
+
+Use the responsive redesign at `824ced8` as the baseline. Keep both palettes, clinical wording, consent, role permissions and existing data. Shorten the Indonesian interface copy and show secondary details on demand.
+
+## Changes and checks
+
+1. Give screening one primary link. Open each topic from the collapsed **Panduan warga** and check sign-in, recovery and keyboard access to icon buttons.
+2. Show returning residents their history first. Verify empty and partial drafts, all 16 answers, consent, retry after a failed submission and the in-app guide.
+3. Remove duplicate Beranda shortcuts. Check that today's doses, visits, schedule changes and missing doses remain visible with routine reminders closed. Display times such as **09.00 WIB** without changing stored times.
+4. Keep staff search visible. Check filter state, compact **Biodata**, village scope, protected answers, unsaved edits and selection after returning from a record.
+5. Run lint, type checking, the production build, the Chromium suite and the cross-browser suite. Check mobile and desktop layouts, keyboard focus, contrast and touch targets in both themes.
+
+## Local verification
+
+- `npm run lint`, `npm run typecheck` and `npm run build` passed.
+- `npm run test:e2e` passed 77 tests. `npm run test:browsers` passed 20 workflows each in desktop Chromium, mobile WebKit and desktop Firefox.
+- The production build passed 500 layout checks and 200 automated accessibility scans across 25 views in two themes. Chromium covered 320, 390, 768, 1024, 1280 and 1440 px. WebKit covered 320 and 390 px. Firefox covered 768 and 1280 px. Mobile checks used emulation.
+- Separate browser sessions confirmed that the resident and Petugas see 16 answers and Kader sees the 14 permitted answers for the assigned village. In all three engines, retrying after a simulated failed submission kept the answers, optional note and consent.
+
+# Previous responsive redesign
 
 Make screening easy to start, show residents what is due today, and let staff review records without losing their place. Keep the Indonesian wording, light and dark palettes, institutional branding, clinical logic, and role permissions. Use synthetic data for testing.
 

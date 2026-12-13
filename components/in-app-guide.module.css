@@ -86,10 +86,6 @@
   color: var(--brand-strong);
 }
 
-.actions :global(.theme-control-label) {
-  display: none;
-}
-
 .reader {
   min-width: 0;
   overflow: auto;

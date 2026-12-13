@@ -34,7 +34,7 @@ export function videoJson(body: unknown, status: number) {
 export function videoErrorResponse(error: unknown) {
   if (error instanceof MedicationVideoError) return videoJson({ error: error.message }, error.status);
   console.error("Medication video request failed", error instanceof Error ? error.name : "Unknown error");
-  return videoJson({ error: "Video belum dapat diproses. Silakan coba lagi." }, 500);
+  return videoJson({ error: "Video belum dapat diproses. Coba lagi." }, 500);
 }
 
 type ByteRange = { start: number; end: number };
