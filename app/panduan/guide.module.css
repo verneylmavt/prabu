@@ -12,6 +12,7 @@
   color: var(--ink);
   font-size: clamp(2rem, 4.2vw, 3.25rem);
   line-height: 1.13;
+  text-wrap: balance;
 }
 
 .intro p {
@@ -154,6 +155,12 @@
 .statuses dd {
   margin: 2px 0 0;
   color: var(--muted);
+}
+
+@media (max-width: 360px) {
+  .intro h1 {
+    font-size: 1.75rem;
+  }
 }
 
 @media (min-width: 800px) {

@@ -468,8 +468,8 @@ async function staffAction(db: Database, action: string, data: Payload, user: Us
         throw new ActionError("Catat hasil positif dan pilih skrining terhubung terlebih dahulu.", 409);
       }
       if (record.diagnosis === diagnosis) return;
-      if (record.diagnosis && record.diagnosis !== "clinical") {
-        throw new ActionError("Diagnosis pasien sudah dikonfirmasi.", 409);
+      if (record.diagnosis && record.diagnosis !== "clinical" && data.screeningId === undefined) {
+        throw new ActionError("Catat hasil positif yang sesuai pada skrining terhubung sebelum memperbarui diagnosis.", 409);
       }
       await db.prepare("UPDATE care_cases SET diagnosis = ? WHERE id = ?").run(diagnosis, record.id);
       return;

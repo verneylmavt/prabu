@@ -627,9 +627,9 @@ function PatientReference({ id, available, onOpen }: { id: number; available: bo
 
 function ConfirmDiagnosis({ record, screening, submit }: { record: CareCase; screening?: Screening; submit: Submit }) {
   const diagnosis = screening ? typedDiagnosis(screening.status) : null;
-  if (screening ? !diagnosis || (record.diagnosis !== null && record.diagnosis !== "clinical") : record.diagnosis !== null) return null;
+  if (screening ? !diagnosis || record.diagnosis === diagnosis : record.diagnosis !== null) return null;
   return (
-    <StaffForm label="Konfirmasi diagnosis pasien" onSave={(data) => submit("confirm-patient-diagnosis", {
+    <StaffForm key={diagnosis ?? "unclassified"} label="Konfirmasi diagnosis pasien" onSave={(data) => submit("confirm-patient-diagnosis", {
       caseId: record.id, caseCreatedAt: record.createdAt, diagnosis: diagnosis ?? formValue(data, "diagnosis"), screeningId: screening?.id,
     })}>
       {diagnosis ? <label className="staff-confirmation">
@@ -1160,8 +1160,7 @@ function PatientProfile({ record, screenings, today, submit, onOpen }: {
       }}>
         <PatientHealthFields key={JSON.stringify([record.dateOfBirth, record.health])} record={record} today={today} />
       </StaffForm>
-      {(record.diagnosis === null || (record.diagnosis === "clinical" && linkedResult)) &&
-        <ConfirmDiagnosis record={record} screening={linkedResult} submit={submit} />}
+      <ConfirmDiagnosis record={record} screening={linkedResult} submit={submit} />
       {screenings.length > 0 && <details>
         <summary className="staff-detail-toggle">Skrining terkait</summary>
         <ul className="staff-followups">

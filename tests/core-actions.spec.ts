@@ -367,10 +367,20 @@ test("clinical enrollment, typed screening results, and patient profile stay sep
   expect(await schedule.get(caseId)).toEqual(beforeDiagnosis);
   expect(await db.prepare("SELECT status,positive_subtype,converted_case_id FROM screenings WHERE id = ?").get(screeningId))
     .toMatchObject({ status: "positive", positive_subtype: "tb_ro", converted_case_id: caseId });
+
+  await act(db, staff, "update-screening", { screeningId, status: "positive_so" });
+  expect(await db.prepare("SELECT diagnosis FROM care_cases WHERE id = ?").get(caseId)).toMatchObject({ diagnosis: "tb_ro" });
+  await expect(act(db, staff, "confirm-patient-diagnosis", { caseId, diagnosis: "tb_so" })).rejects.toMatchObject({ status: 409 });
+  await act(db, staff, "update-screening", { screeningId: unrelatedScreening, status: "positive_so" });
+  await expect(act(db, staff, "confirm-patient-diagnosis", { caseId, screeningId: unrelatedScreening, diagnosis: "tb_so" }))
+    .rejects.toMatchObject({ status: 409 });
+  await act(db, staff, "confirm-patient-diagnosis", { caseId, screeningId, diagnosis: "tb_so" });
+  expect(await schedule.get(caseId)).toEqual(beforeDiagnosis);
+
   await act(db, staff, "update-patient-profile", { caseId, hiv: false, diabetes: true });
   await act(db, staff, "update-patient-profile", { caseId, dateOfBirth: null, diabetes: null });
   expect(await db.prepare("SELECT diagnosis,date_of_birth,hiv,diabetes FROM care_cases WHERE id = ?").get(caseId))
-    .toMatchObject({ diagnosis: "tb_ro", date_of_birth: null, hiv: 0, diabetes: null });
+    .toMatchObject({ diagnosis: "tb_so", date_of_birth: null, hiv: 0, diabetes: null });
 }));
 
 test("an older writer's negative result prevents enrollment from a stale subtype", () => fixture(async (db, staff, resident) => {

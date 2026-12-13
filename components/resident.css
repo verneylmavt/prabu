@@ -50,6 +50,10 @@
   gap: 8px;
 }
 
+.resident-heading h1 {
+  text-wrap: balance;
+}
+
 .resident-overview {
   display: grid;
   gap: 24px;

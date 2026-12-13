@@ -319,6 +319,24 @@ test("staff enrolls a clinical patient while pending, confirms a later subtype, 
     courseId: patient.courseId, diagnosis: "tb_ro", doses: [{ date: resident.today, taken: true }], health: { hiv: false, diabetes: true },
   });
 
+  await page.getByRole("link", { name: "Skrining", exact: true }).click();
+  await screeningRow.click();
+  await screeningStatus.selectOption("positive_so");
+  await page.getByRole("button", { name: "Simpan hasil", exact: true }).click();
+  const confirmCorrection = page.getByRole("checkbox", { name: "Terapkan diagnosis TB-SO pada rekam pasien yang terhubung." });
+  await expect(confirmCorrection).not.toBeChecked();
+  await page.getByRole("button", { name: "Lihat data pasien", exact: true }).click();
+  await expect(page.getByText("TB-RO", { exact: true })).toBeVisible();
+  await confirmCorrection.check();
+  await page.getByRole("button", { name: "Konfirmasi diagnosis pasien", exact: true }).click();
+  await expect(page.getByText("TB-SO", { exact: true })).toBeVisible();
+  await expect(moved.getByText("Hadir", { exact: true }).filter({ visible: true })).toBeVisible();
+  const corrected = await page.request.get("/api/workspace");
+  const { data: finalWorkspace } = await corrected.json() as { data: Workspace };
+  expect(finalWorkspace.cases.find(({ id }) => id === patient.id)).toMatchObject({
+    courseId: patient.courseId, diagnosis: "tb_so", doses: [{ date: resident.today, taken: true }], health: { hiv: false, diabetes: true },
+  });
+
   await page.getByRole("button", { name: "Tambah kontak erat", exact: true }).click();
   await expect(page.getByLabel("Pasien terkait", { exact: true })).toHaveValue(name);
   await page.getByLabel("Nama lengkap", { exact: true }).fill(contactName);
