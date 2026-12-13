@@ -6,7 +6,8 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Education } from "@/components/education";
 import { ResidentWorkspace } from "@/components/resident";
-import { Wordmark } from "@/components/site";
+import { HeaderGuideLink, Wordmark } from "@/components/site";
+import { ThemeControl } from "@/components/theme-control";
 import { StaffWorkspace } from "@/components/staff";
 import type { Workspace } from "@/lib/server/contracts";
 import { clearScreeningDraft, getScreeningDraft } from "@/lib/screening-draft";
@@ -31,7 +32,7 @@ const staffNav: Destination<StaffTab>[] = [
   { id: "contacts", label: "Kontak erat", icon: UsersRound },
 ];
 
-const roleName = { resident: "Warga", kader: "Kader", staff: "Petugas Puskesmas" };
+const roleName = { resident: "Warga", kader: "Kader Desa", staff: "Petugas PKM" };
 
 function tabPath(tab: ResidentTab | StaffTab): string {
   return tab === "overview" ? "/ruang" : `/ruang?tab=${tab}`;
@@ -103,6 +104,14 @@ export function WorkspaceShell() {
     }
   }, []);
 
+  const refreshWorkspace = useCallback(async () => {
+    if (writes.current) return loadWorkspace();
+    const request = ++latestRequest.current;
+    const data = await loadWorkspace();
+    if (data.user && request === latestRequest.current) setWorkspace(data);
+    return data;
+  }, []);
+
   async function logout() {
     setLeaving(true);
     setError("");
@@ -152,6 +161,8 @@ export function WorkspaceShell() {
           {isResident && navigation}
           <div className="workspace-user">
             <span className="role-label">{roleName[user.role]}</span>
+            <HeaderGuideLink />
+            <ThemeControl />
             <button type="button" className="icon-button" aria-label="Muat ulang data" title="Muat ulang data" disabled={loading || leaving} onClick={refreshNow}>
               <RefreshCw size={18} aria-hidden="true" />
             </button>
@@ -167,7 +178,7 @@ export function WorkspaceShell() {
         {isResident
           ? residentTab === "education"
             ? <Education embedded />
-            : <ResidentWorkspace screeningDraft={getScreeningDraft(user.id)} onScreeningSent={clearScreeningDraft} active={residentTab} workspace={workspace} submitAction={submitAction} navigate={(tab) => router.push(tabPath(tab))} />
+            : <ResidentWorkspace screeningDraft={getScreeningDraft(user.id)} onScreeningSent={clearScreeningDraft} active={residentTab} workspace={workspace} submitAction={submitAction} refreshWorkspace={refreshWorkspace} navigate={(tab) => router.push(tabPath(tab))} />
           : <StaffWorkspace active={staffTab} workspace={workspace} submitAction={submitAction} navigate={(tab) => router.push(tabPath(tab))} />}
       </main>
     </div>

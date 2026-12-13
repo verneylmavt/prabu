@@ -13,6 +13,22 @@ const topics = [
   { id: "pengobatan", title: "Bagaimana menjalani pengobatan?", answer: "Ikuti jadwal dan aturan obat dari petugas. Jika Anda melewatkan dosis atau mengalami efek samping, hubungi petugas sebelum mengubah cara minum obat." },
 ];
 
+const serviceQuestions = [
+  { id: "cara-daftar", title: "Bagaimana cara mendaftar?", answer: "Pilih Masuk lalu Daftar akun. Isi data diri, pilih desa tempat tinggal, lalu masukkan email dan buat kata sandi." },
+  { id: "cara-skrining", title: "Bagaimana cara mengirim skrining?", answer: "Pilih Skrining dan jawab pertanyaan gejala. Setelah selesai, masuk atau daftar, lalu beri persetujuan untuk mengirim jawaban. Petugas meninjau jawaban Anda dan dapat meminta pemeriksaan untuk memastikan diagnosis." },
+  { id: "nomor-obat", title: "Di mana saya mendapatkan Nomor Obat?", answer: "Petugas Puskesmas yang menangani Anda memberikan Nomor Obat. Masukkan nomor itu di menu Obat untuk membuka kalender obat dan jadwal kontrol. Jika Anda menjalani terapi pencegahan TB, buka menu Kontak erat." },
+  { id: "pengingat-kontrol", title: "Di mana saya melihat pengingat jadwal kontrol?", answer: "Setelah masuk, lihat bagian Pengingat di Beranda. Jadwal yang sudah dibuat petugas juga tampil di bagian Jadwal kontrol pada menu Obat atau Kontak erat, sesuai perawatan Anda." },
+];
+
+function GuideQuestion({ id, title, answer, initiallyOpen }: (typeof topics)[number] & { initiallyOpen?: boolean }) {
+  return (
+    <details id={id} className="guide-question" open={initiallyOpen}>
+      <summary><span>{title}</span><ChevronDown size={19} className="guide-toggle" aria-hidden="true" /></summary>
+      <p>{answer}</p>
+    </details>
+  );
+}
+
 export function Education({ embedded = false }: { embedded?: boolean }) {
   useEffect(() => {
     function openLinkedTopic() {
@@ -45,11 +61,8 @@ export function Education({ embedded = false }: { embedded?: boolean }) {
       </header>
       <div className="guide-content">
         <section className="guide-questions" aria-label="Pertanyaan tentang TB">
-          {topics.map(({ id, title, answer }, index) => (
-            <details id={id} className="guide-question" open={index === 0 ? true : undefined} key={title}>
-              <summary><span>{title}</span><ChevronDown size={19} className="guide-toggle" aria-hidden="true" /></summary>
-              <p>{answer}</p>
-            </details>
+          {topics.map((topic, index) => (
+            <GuideQuestion key={topic.id} {...topic} initiallyOpen={index === 0 || undefined} />
           ))}
         </section>
         <aside className="guide-sources">
@@ -59,6 +72,10 @@ export function Education({ embedded = false }: { embedded?: boolean }) {
             <a href="https://www.who.int/news-room/fact-sheets/detail/tuberculosis" target="_blank" rel="noreferrer">World Health Organization <ArrowUpRight size={15} aria-hidden="true" /></a>
           </div>
         </aside>
+        <section className="guide-faq" id="tanya-jawab" aria-labelledby="guide-faq-title">
+          <h2 id="guide-faq-title">Tanya jawab PRABU TB</h2>
+          {serviceQuestions.map((question) => <GuideQuestion key={question.id} {...question} />)}
+        </section>
       </div>
     </section>
   );

@@ -1,12 +1,13 @@
-import { BookOpenText, ArrowRight, ChevronRight, MapPin, Wind, Pill, Stethoscope } from "lucide-react";
+import { BookOpenText, ArrowRight, ChevronRight, CircleHelp, MapPin, Wind, Pill, Stethoscope } from "lucide-react";
 import Link from "next/link";
 import { ServiceShortcuts } from "@/components/service-shortcuts";
-import { PublicFooter, PublicHeader } from "@/components/site";
+import { ClinicSummary, PublicFooter, PublicHeader } from "@/components/site";
 
 const guides = [
   { name: "Gejala TB", anchor: "gejala", icon: Stethoscope },
   { name: "Cara penularan", anchor: "penularan", icon: Wind },
   { name: "Menjalani pengobatan", anchor: "pengobatan", icon: Pill },
+  { name: "Tanya jawab PRABU TB", anchor: "tanya-jawab", icon: CircleHelp },
 ];
 
 export default function Home() {
@@ -21,6 +22,7 @@ export default function Home() {
         <div className="home-columns">
           <div className="home-care">
             <ServiceShortcuts />
+            <ClinicSummary />
             <Link href="/kenali-tb" className="guide-feature">
               <div className="feature-text">
                 <h2>Kenali TB</h2>

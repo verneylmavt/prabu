@@ -1,30 +1,47 @@
 import type { Metadata } from "next";
+import { notFound } from "next/navigation";
 import { Access } from "@/components/access";
+import { AccountRecovery } from "@/components/account-recovery";
 import { PublicHeader } from "@/components/site";
+import { accessHref } from "@/lib/access-route";
+import type { Role } from "@/lib/server/contracts";
+import { demoEnabled } from "@/lib/server/database";
+import { recoveryEnabled } from "@/lib/server/recovery";
 
 type AccessPageProps = { searchParams: Promise<Record<string, string | string[] | undefined>> };
 
 function accessOptions(params: Awaited<AccessPageProps["searchParams"]>) {
   const single = (value: string | string[] | undefined) => (Array.isArray(value) ? value[0] : value) ?? null;
   const destination = single(params.tujuan);
-  const mode = single(params.mode);
-  const guest = destination === "screening" && mode !== "login" && mode !== "daftar";
-  const title = guest ? "Skrining mandiri" : mode === "daftar" ? "Daftar akun warga" : "Masuk";
+  const requestedMode = single(params.mode);
+  const mode = requestedMode === "login" || requestedMode === "daftar" || requestedMode === "lupa" ? requestedMode : null;
+  const reset = single(params.reset) === "1";
+  const recovering = reset || mode === "lupa";
+  const guest = destination === "screening" && mode === null;
+  const title = reset ? "Atur ulang kata sandi" : mode === "lupa" ? "Lupa kata sandi"
+    : guest ? "Skrining mandiri" : mode === "daftar" ? "Daftar akun warga" : "Masuk";
   const draft = destination === "screening" && !guest ? single(params.draft) : null;
-  return { title, destination, mode, draft, guest };
+  const selected = single(params.role);
+  const role: Role = mode === "login" && destination !== "screening" && (selected === "kader" || selected === "staff") ? selected : "resident";
+  return { title, destination, mode, role, draft, guest, reset, recovering };
 }
 
 export async function generateMetadata({ searchParams }: AccessPageProps): Promise<Metadata> {
-  return { title: accessOptions(await searchParams).title };
+  const { title, recovering } = accessOptions(await searchParams);
+  return recovering ? { title, referrer: "no-referrer", robots: { index: false, follow: false } } : { title };
 }
 
 export default async function AccessPage({ searchParams }: AccessPageProps) {
-  const { destination, mode, draft, guest } = accessOptions(await searchParams);
+  const { destination, mode, role, draft, guest, reset, recovering } = accessOptions(await searchParams);
+  const canRecover = recoveryEnabled();
+  if (recovering && !canRecover) notFound();
   return (
     <>
       <PublicHeader current={guest ? "screening" : mode === "daftar" ? undefined : "login"} />
       <main className="site-width access-main">
-        <Access key={JSON.stringify([destination, mode, draft])} destination={destination} mode={mode} draft={draft} />
+        {recovering
+          ? <AccountRecovery key={reset ? "reset" : "request"} reset={reset} signInHref={accessHref("login", destination, draft)} />
+          : <Access key={JSON.stringify([destination, mode, role, draft])} destination={destination} mode={mode} role={role} draft={draft} canRecover={canRecover} demoAvailable={demoEnabled} />}
       </main>
     </>
   );
