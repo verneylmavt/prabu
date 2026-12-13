@@ -11,7 +11,24 @@ PRABU (Platform Respons, Aksi, dan Bina Upaya Tuberkulosis) is a mobile-first, I
 
 ## Code map
 
-The app uses Next.js and SQLite. The public home is at `/`, the education guide at `/kenali-tb`, and sign-in and guest screening at `/masuk`. The signed-in workspace at `/ruang` shows the tools available to the current role. Changes to records go through `/api/workspace`. Look in `lib/server/` for database access, role permissions, and treatment calendar logic.
+The app uses Next.js. The public home is at `/`, the education guide at `/kenali-tb`, and sign-in and guest screening at `/masuk`. The signed-in workspace at `/ruang` shows the tools available to the current role. Changes to records go through `/api/workspace`. Look in `lib/server/` for database access, role permissions, and treatment calendar logic. Local development uses a SQLite file. The hosted demo uses Turso Cloud.
+
+## Workspace architecture
+
+- `loadWorkspace()` handles workspace reads and mutations through `/api/workspace`.
+- `workspace()` builds the role-scoped response. `recordScope()` restricts database reads.
+- `performAction()` dispatches mutations and enforces role permissions.
+- Successful mutations return a refreshed `Workspace`.
+- Guest screening and signed-in screening share `ScreeningForm`.
+- Resident and staff medication views share `DoseCalendar`.
+
+## Hosted synthetic demo
+
+- The [GitHub repository](https://github.com/verneylmavt/prabu) uses `main` as the production branch for the [Vercel project](https://vercel.com/verneylmavts-projects/prabu). The Vercel team is `verneylmavts-projects`. A push to `main` can trigger a production deployment.
+- Vercel Functions run in Singapore (`sin1`). The Turso Cloud Free database is `prabu-demo` in Singapore (`aws-ap-southeast-1`). PRABU creates the schema and seeds its built-in synthetic records on first use. Redeploys reuse the database and preserve tester changes.
+- Vercel production uses `TB_DEMO_MODE=1` and `TB_SECURE_COOKIE=1`. Keep `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN` in Vercel as server-only secrets. Use synthetic data in the hosted demo.
+- Keep Vercel Deployment Protection set to **Standard Protection**. Anyone can open the [public PRABU demo](https://prabu-tb.vercel.app/). Vercel Authentication protects preview and generated deployment URLs. Keep any revocable share links out of Git and public documentation.
+- After deployment changes, verify that the public URL opens PRABU while signed out of Vercel and that a generated deployment URL still requires Vercel sign-in. Submit a synthetic screening as Warga and open it as Petugas from a separate session. Check that Kader sees only their assigned village, and confirm that the screening and a recorded dose survive a redeploy.
 
 ## Git workflow
 

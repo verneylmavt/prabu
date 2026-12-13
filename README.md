@@ -32,7 +32,7 @@ Open [PRABU](http://127.0.0.1:3100), select **Masuk**, and choose **Warga**, **K
 
 On Vercel, set `TB_DEMO_MODE=1` and `TB_SECURE_COOKIE=1` in the deployment environment. Set `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN` as server-only variables. Use a dedicated Turso demo database. The app creates the schema and adds its built-in synthetic records on first use. Later deployments reuse saved records.
 
-Keep Vercel Deployment Protection enabled for all URLs. Give selected testers a revocable Vercel share link and use synthetic data throughout the demo.
+Use **Standard Protection** in Vercel so anyone can open the [public PRABU demo](https://prabu-tb.vercel.app/) while Vercel Authentication protects preview and generated deployment URLs. Use synthetic data throughout the demo.
 
 ## Private configuration
 
