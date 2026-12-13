@@ -23,7 +23,7 @@ Open [PRABU TB](http://127.0.0.1:3100) and select **Masuk**. Select **Kader Desa
 ## Decisions in this version
 
 - Warga select one of 16 villages at registration. Petugas PKM create and update clinic records. Kader Desa have read-only access to their assigned village.
-- The current screening has nine yes/no questions. Each **Ya** answer requires **Keterangan**. The history retains the original questions for older screenings.
+- The current screening has 16 yes/no questions, one per step. After **Ya**, **Keterangan** is optional. The history retains the original questions for older screenings.
 - Questionnaire answers go to staff review. There is no automated diagnosis. Staff set the treatment dates and instructions for each course. To claim a number for a staff-created record, the resident's NIK, phone, and village must match.
 - Calendar dates use WIB. OAT runs for 180 days and TPT runs for 90 days from the first recorded dose. When a scheduled dose is unrecorded at 00.00 WIB the next day, the status changes to **Mengulang**. Petugas PKM verify the date before Warga can enter the dose for that date. A confirmed missed dose requires Petugas PKM to start a new course. Petugas PKM also confirm **Tuntas**.
 - A clinic-confirmed positive result pauses preventive tracking for a close contact. Converting the contact to a patient keeps the old history and cancels future preventive visits. Staff can schedule follow-up on the patient record.
@@ -51,4 +51,9 @@ npx playwright install chromium
 npm run test:e2e
 ```
 
-The Playwright server starts on port 3101 with an isolated demo database.
+The Playwright server starts on port 3101 with an isolated demo database. The full suite uses Chromium with a Pixel 7 profile. To run the critical workflows on desktop Chromium, iPhone emulation in WebKit, and desktop Firefox, use the following commands.
+
+```sh
+npx playwright install chromium webkit firefox
+npm run test:browsers
+```

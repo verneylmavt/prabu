@@ -114,8 +114,10 @@ export function Access({ destination, mode, draft, role, canRecover, demoAvailab
     return (
       <section className="account-sheet guest-screening" aria-labelledby="guest-screening-title">
         <header className="account-intro">
-          <Link className="account-back" href="/"><ArrowLeft size={16} aria-hidden="true" /> Beranda</Link>
-          <h1 id="guest-screening-title">Skrining mandiri</h1>
+          <div className="guest-screening-heading">
+            <Link className="account-back" href="/"><ArrowLeft size={19} aria-hidden="true" /><span>Beranda</span></Link>
+            <h1 id="guest-screening-title">Skrining mandiri</h1>
+          </div>
           <p>{demoAvailable
             ? "Ini versi demo. Gunakan data fiktif. Masuk atau daftar untuk mengirim jawaban ke Puskesmas."
             : "Jawab pertanyaan tentang gejala Anda. Setelah itu, masuk atau daftar untuk mengirim jawaban ke Puskesmas."}</p>
@@ -131,25 +133,31 @@ export function Access({ destination, mode, draft, role, canRecover, demoAvailab
 
   if (!registering && !signingIn) {
     return (
-      <section className="account-sheet" aria-labelledby="access-title">
+      <section className="account-sheet account-entry" aria-labelledby="access-title">
         <header className="account-intro">
           <Link className="account-back" href="/"><ArrowLeft size={16} aria-hidden="true" /> Beranda</Link>
           <h1 id="access-title">Masuk ke PRABU TB</h1>
           <p>{demoAvailable ? "Ini versi demo. Gunakan akun contoh atau isi dengan data fiktif." : "Pilih peran Anda untuk membuka layanan."}</p>
         </header>
         <div className="account-roles" aria-label="Pilihan peran" role="group">
-            {accessRoles.map(({ role: option, label, icon: Icon }) => {
-              const content = <><Icon size={21} aria-hidden="true" /> <span>{label}</span> <ArrowRight size={18} aria-hidden="true" /></>;
-              return demoAvailable && option !== "resident" ? (
-                <button type="button" key={option} className="button button-secondary account-role" disabled={pending !== null} onClick={() => enterDemo(option)} aria-label={label} aria-busy={pending === option}>
-                  {content}
-                </button>
-              ) : (
-                <Link key={option} className="button button-secondary account-role" href={accessHref("login", destination, null, option)}>
-                  {content}
-                </Link>
-              );
-            })}
+          {accessRoles.map(({ role: option, label, icon: Icon }) => {
+            const content = (
+              <>
+                <span className="account-role-icon"><Icon size={21} aria-hidden="true" /></span>
+                <span>{label}</span>
+                <ArrowRight size={18} className="account-role-arrow" aria-hidden="true" />
+              </>
+            );
+            return demoAvailable && option !== "resident" ? (
+              <button type="button" key={option} className="button button-secondary account-role" data-role={option} disabled={pending !== null} onClick={() => enterDemo(option)} aria-label={label} aria-busy={pending === option}>
+                {content}
+              </button>
+            ) : (
+              <Link key={option} className="button button-secondary account-role" data-role={option} href={accessHref("login", destination, null, option)}>
+                {content}
+              </Link>
+            );
+          })}
         </div>
         {retry}
         {error && <p className="form-message error" role="alert">{error}</p>}
@@ -159,7 +167,7 @@ export function Access({ destination, mode, draft, role, canRecover, demoAvailab
 
   const back = accessHref(null, destination, null);
   return (
-    <section className="account-sheet" aria-labelledby="access-title">
+    <section className={registering ? "account-sheet account-registration" : "account-sheet"} aria-labelledby="access-title">
       <header className="account-intro">
         <Link className="account-back" href={back}><ArrowLeft size={16} aria-hidden="true" /> {destination === "screening" ? "Skrining mandiri" : "Pilih peran"}</Link>
         <h1 id="access-title">{registering ? "Daftar akun warga" : `Masuk sebagai ${roleLabel}`}</h1>
@@ -187,16 +195,18 @@ export function Access({ destination, mode, draft, role, canRecover, demoAvailab
               <AccessField name="height" label="Tinggi badan (cm)" error={fieldErrors.height} type="number" min="30" max="260" step="0.1" placeholder="Opsional" />
             </fieldset>
           )}
-          <AccessField name="email" label="Email" error={fieldErrors.email} type="email" autoComplete="username" required maxLength={254} placeholder="nama@contoh.id" />
-          <AccessField name="password" label="Kata sandi" error={fieldErrors.password} type={showPassword ? "text" : "password"}
-            autoComplete={registering ? "new-password" : "current-password"} minLength={registering ? 8 : undefined}
-            maxLength={120} required placeholder={registering ? "Minimal 8 karakter" : "Masukkan kata sandi"}
-            trailing={
-              <button type="button" className="icon-button" aria-label={showPassword ? "Sembunyikan kata sandi" : "Tampilkan kata sandi"} onClick={() => setShowPassword(!showPassword)}>
-                {showPassword ? <EyeOff size={19} aria-hidden="true" /> : <Eye size={19} aria-hidden="true" />}
-              </button>
-            }
-          />
+          <div className="account-credentials">
+            <AccessField name="email" label="Email" error={fieldErrors.email} type="email" autoComplete="username" required maxLength={254} placeholder="nama@contoh.id" />
+            <AccessField name="password" label="Kata sandi" error={fieldErrors.password} type={showPassword ? "text" : "password"}
+              autoComplete={registering ? "new-password" : "current-password"} minLength={registering ? 8 : undefined}
+              maxLength={120} required placeholder={registering ? "Minimal 8 karakter" : "Masukkan kata sandi"}
+              trailing={
+                <button type="button" className="icon-button" aria-label={showPassword ? "Sembunyikan kata sandi" : "Tampilkan kata sandi"} onClick={() => setShowPassword(!showPassword)}>
+                  {showPassword ? <EyeOff size={19} aria-hidden="true" /> : <Eye size={19} aria-hidden="true" />}
+                </button>
+              }
+            />
+          </div>
           {!registering && role === "resident" && canRecover && (
             <Link className="account-link" href={accessHref("lupa", destination, draft)}>Lupa kata sandi</Link>
           )}

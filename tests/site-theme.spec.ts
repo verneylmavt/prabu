@@ -1,12 +1,13 @@
 import { expect, test } from "@playwright/test";
 
-test("a first visit uses Terang and a keyboard theme change persists across routes and reloads", async ({ page }) => {
+test("a first visit uses Terang and a keyboard theme change persists across routes and reloads", { tag: "@cross-browser" }, async ({ page }) => {
   await page.emulateMedia({ colorScheme: "dark" });
   await page.setViewportSize({ width: 320, height: 740 });
   await page.goto("/");
 
   const html = page.locator("html");
   const theme = page.getByRole("combobox", { name: "Tema", exact: true });
+  await expect(theme).toBeEnabled();
   await expect(theme).toHaveValue("light");
   await expect(html).toHaveAttribute("data-theme", "light");
   await expect(page.locator("body")).toHaveCSS("background-color", "rgb(255, 255, 255)");
@@ -17,6 +18,8 @@ test("a first visit uses Terang and a keyboard theme change persists across rout
   await expect(html).toHaveAttribute("data-theme", "dark");
   await expect(page.locator("body")).toHaveCSS("background-color", "rgb(21, 31, 48)");
   await page.getByRole("banner").getByRole("link", { name: "Kenali TB", exact: true }).click();
+  await expect(page).toHaveURL(/\/kenali-tb$/);
+  await expect(page.getByRole("heading", { name: "Kenali TB", exact: true })).toBeVisible();
   await expect(theme).toHaveValue("dark");
   await page.reload();
   await expect(html).toHaveAttribute("data-theme", "dark");
@@ -25,6 +28,7 @@ test("a first visit uses Terang and a keyboard theme change persists across rout
   await expect(page.getByRole("heading", { name: "Panduan Pengguna PRABU TB", exact: true })).toBeVisible();
   await expect(theme).toHaveValue("dark");
 
+  await page.reload();
   await theme.selectOption("light");
   await expect(html).toHaveAttribute("data-theme", "light");
 });

@@ -1,27 +1,48 @@
-.access-main, .education-main { padding-block: clamp(24px, 4vw, 56px) 64px; }
+.access-main, .education-main {
+  padding-block: clamp(24px, 4vw, 56px) clamp(48px, 6vw, 80px);
+}
+
 .account-sheet, .tb-guide { margin-inline: auto; }
-.account-sheet { max-width: 448px; }
-.tb-guide { max-width: 680px; }
+.account-sheet { max-width: 480px; }
+.account-registration { max-width: 640px; }
+.tb-guide { max-width: 900px; }
+
 .account-intro { margin-bottom: 24px; }
-.account-back, .account-link, .account-switch :is(a,button), .guide-sources a {
+.account-intro h1, .guide-intro h1 {
+  font-size: clamp(1.875rem, 4vw, 2.5rem);
+  font-weight: 790;
+  line-height: 1.12;
+  letter-spacing: -.045em;
+}
+.account-intro p, .guide-intro p {
+  max-width: 48ch;
+  margin-top: 8px;
+  color: var(--muted);
+  line-height: 1.6;
+}
+.account-back, .account-link, .account-switch :is(a, button), .guide-sources a {
   display: inline-flex;
   align-items: center;
   min-height: 44px;
   gap: 8px;
   color: var(--brand-strong);
   font-size: .875rem;
-  font-weight: 650;
+  font-weight: 720;
 }
-.account-back { margin-bottom: 8px; color: var(--muted); }
-.account-back:hover, .account-link:hover, .account-switch :is(a,button):hover, .guide-sources a:hover { text-decoration: underline; }
-.account-intro h1, .guide-intro h1 {
-  font-size: clamp(1.875rem, 4vw, 2.5rem);
-  letter-spacing: -.048em;
-  font-weight: 730;
-  line-height: 1.12;
+.account-back { margin-bottom: 10px; }
+.account-back:hover, .account-link:hover, .account-switch :is(a, button):hover, .guide-sources a:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
-.account-intro p, .guide-intro p { margin-top: 8px; color: var(--muted); }
-.account-form, .account-fields, .account-retry { display: grid; gap: 16px; }
+
+.account-body, .account-sheet > .account-form {
+  padding: clamp(16px, 4vw, 28px);
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  background: var(--paper);
+}
+.account-form, .account-fields, .account-credentials, .account-retry { display: grid; gap: 16px; }
+.account-fields, .account-credentials { align-items: start; }
 .account-fields {
   min-width: 0;
   margin: 0 0 8px;
@@ -29,125 +50,237 @@
   border-bottom: 1px solid var(--line);
   padding: 0 0 24px;
 }
-.account-fields legend, .guide-sources h2 {
+.account-fields legend {
+  margin-bottom: 16px;
+  padding: 0;
   font-size: 1rem;
+  font-weight: 760;
   line-height: 1.4;
-  font-weight: 680;
 }
-.account-fields legend { margin-bottom: 16px; padding: 0; }
-.account-form .access-field { gap: 8px; }
-.account-form .access-field input, .account-form .access-field select {
+.account-form .access-field { gap: 7px; font-weight: 700; }
+.account-form .access-field :is(input, select) {
   width: 100%;
   min-width: 0;
-  padding: 10px 14px;
   min-height: 48px;
+  padding: 10px 13px;
   border: 1px solid var(--line);
-  border-radius: 12px;
+  border-radius: 10px;
   background: var(--surface);
   color: var(--ink);
   font-size: 1rem;
-  font-weight: 475;
+  font-weight: 500;
 }
-.account-form .access-field [aria-invalid=true] { border-color: var(--danger); }
-.access-field-error { color: var(--danger); font-size: .8125rem; font-weight: 575; }
-.account-password-control { position: relative; }
-.account-form .account-password-control input { padding-right: 52px; }
-.account-password-control .icon-button {
+.account-form .access-field [aria-invalid="true"] { border-color: var(--danger); }
+.access-field-error { color: var(--danger); font-size: .8125rem; font-weight: 650; }
+
+.account-password-control, .account-select-control { position: relative; min-width: 0; }
+.account-form :is(.account-password-control input, .account-select-control select) { padding-inline-end: 52px; }
+.account-select-control select { appearance: none; }
+.account-select-control svg, .account-password-control .icon-button {
   position: absolute;
-  inset: 2px 4px auto auto;
-  width: 44px;
-  height: 44px;
-  background: transparent;
-  border: 0;
+  inset-block-start: 50%;
+  translate: 0 -50%;
   color: var(--muted);
 }
-.account-form .account-submit {
-  width: 100%;
-  min-height: 48px;
-  margin-top: 8px;
-  border-radius: 12px;
-  justify-content: center;
+.account-select-control svg { inset-inline-end: 13px; pointer-events: none; }
+.account-password-control .icon-button {
+  inset-inline-end: 2px;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
 }
-.account-switch { margin-top: 8px; text-align: center; color: var(--muted); font-size: .875rem; }
+.account-password-control .icon-button:hover { color: var(--brand-strong); }
+.account-form .account-submit, .account-recovery-result .button, .guide-start {
+  min-height: 48px;
+  border-radius: 999px;
+  font-weight: 760;
+}
+.account-form .account-submit { width: 100%; margin-top: 4px; justify-content: center; }
+.account-switch {
+  margin-top: 10px;
+  text-align: center;
+  color: var(--muted);
+  font-size: .875rem;
+}
 .account-switch a { padding-inline: 3px; }
 .account-form > .account-link { justify-self: start; margin-block: -8px; }
-.account-demos, .guide-sources {
-  margin-top: 24px;
-  padding-top: 24px;
-  border-top: 1px solid var(--line);
-}
-.account-demos .button { width: 100%; }
+.account-demos { padding-top: 16px; border-top: 1px solid var(--line); }
+.account-demos .button { width: 100%; min-height: 48px; color: var(--brand-strong); }
 .account-roles { display: grid; gap: 10px; }
 .account-roles .account-role {
-  min-height: 60px;
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
-  padding-inline: 16px;
+  min-height: 66px;
+  padding: 10px 14px;
   gap: 12px;
-  text-align: left;
+  border-radius: 14px;
+  font-weight: 740;
+  text-align: start;
 }
-.account-roles svg, .account-demos svg { color: var(--brand-strong); }
-.account-roles + .form-message { margin-top: 16px; }
+.account-role-icon {
+  display: grid;
+  width: 40px;
+  height: 40px;
+  place-items: center;
+  border-radius: 10px;
+  background: var(--brand-soft);
+  color: var(--brand-strong);
+}
+.account-role[data-role="kader"] .account-role-icon { background: var(--violet-soft); color: var(--violet); }
+.account-role[data-role="staff"] .account-role-icon { background: var(--green-soft); color: var(--green); }
+.account-role-arrow { color: var(--brand-strong); }
+.account-entry > :is(.account-retry, .form-message) { margin-top: 16px; }
 .account-retry { margin-bottom: 16px; justify-items: start; }
 .account-recovery-result { display: grid; gap: 16px; }
 .account-recovery-result .account-link { justify-self: start; }
-.account-inbox-messages {
-  margin-top: 24px;
+.account-recovery-status {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 16px;
+  border-radius: 14px;
+  background: var(--brand-soft);
+  color: var(--hero-ink);
+}
+.account-recovery-status svg, .account-inbox-list li > svg { margin-top: 2px; color: var(--brand-strong); }
+.account-inbox-messages { color: var(--muted); font-size: .9375rem; }
+.account-inbox-messages:not(:empty) { margin-top: 24px; }
+.account-inbox-list { display: grid; gap: 10px; padding: 0; margin: 0; list-style: none; }
+.account-inbox-messages > p, .account-inbox-list li {
   padding: 16px;
   border: 1px solid var(--line);
-  border-radius: 12px;
-  background: var(--surface);
-  color: var(--muted);
+  border-radius: 14px;
+  background: var(--paper);
 }
-/* The guest questionnaire sits directly on the white page, aligned with its heading. */
+.account-inbox-list li { display: flex; gap: 12px; align-items: flex-start; }
+
+.guest-screening {
+  --guest-padding: clamp(14px, 4.5vw, 24px);
+  position: relative;
+  max-width: 420px;
+  padding: var(--guest-padding);
+  border: 1px solid var(--brand-glow);
+  border-radius: 20px;
+  background: var(--surface);
+}
+.guest-screening-heading {
+  display: flex;
+  align-items: center;
+  margin-inline-start: -10px;
+  padding-inline-end: 60px;
+}
+.guest-screening-heading h1 {
+  font-size: clamp(1.0625rem, 4.9vw, 1.375rem);
+  letter-spacing: -.032em;
+}
+.guest-screening-heading .account-back {
+  flex: 0 0 44px;
+  justify-content: center;
+  margin: 0;
+  border-radius: 8px;
+  color: var(--ink);
+}
+.guest-screening-heading .account-back:hover { background: var(--brand-soft); color: var(--brand-strong); }
+.guest-screening-heading .account-back span, .guest-screening .guest-signin span {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.guest-screening .account-intro { margin-bottom: 16px; }
+.guest-screening .account-intro p { font-size: .875rem; }
 .guest-screening .resident-form {
   padding: 0;
   border-radius: 0;
   background: transparent;
 }
 .guest-screening .resident-actions { gap: 8px; }
-.guest-screening .guest-signin { margin-top: 0; }
+.guest-screening .guest-signin {
+  position: absolute;
+  inset-block-start: var(--guest-padding);
+  inset-inline-end: var(--guest-padding);
+  margin: 0;
+}
+.guest-screening .guest-signin button {
+  padding-inline: 5px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+}
 .guest-screening .resident-invalid { color: var(--danger); font-size: .875rem; }
 
 .guide-intro {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(88px, 30%);
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  gap: 8px;
-  padding: clamp(16px, 3vw, 32px);
-  border-radius: 16px;
+  gap: clamp(10px, 5vw, 52px);
+  padding: clamp(18px, 5vw, 44px);
+  border-radius: 22px;
   background: var(--hero-paper);
+  color: var(--hero-ink);
 }
-.guide-intro-copy { min-width: 0; }
-.guide-intro p { max-width: 38ch; font-size: .9375rem; }
-.guide-start { margin-top: 16px; }
-.guide-content { margin-top: 24px; }
+.guide-intro p { max-width: 40ch; }
+.guide-hero-book {
+  width: clamp(48px, 13vw, 105px);
+  height: auto;
+  margin-inline-end: clamp(0px, calc(12vw - 48px), 24px);
+  color: var(--brand-strong);
+}
+.guide-start { margin-top: 18px; }
+.guide-content { display: grid; gap: 28px; margin-top: clamp(22px, 4vw, 36px); }
 .guide-question { scroll-margin-top: 16px; border-bottom: 1px solid var(--line); }
 .guide-question summary {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  gap: 12px;
   min-height: 56px;
-  gap: 16px;
-  padding-block: 16px;
-  font-weight: 650;
-  font-size: 1rem;
-  line-height: 1.4;
+  padding-block: 14px;
+  border-radius: 4px;
+  font-weight: 700;
+  line-height: 1.45;
   list-style: none;
 }
 .guide-question summary::-webkit-details-marker { display: none; }
-.guide-question summary:hover, .guide-toggle { color: var(--brand-strong); }
-.guide-question[open] .guide-toggle { transform: rotate(180deg); }
-.guide-question p { max-width: 62ch; margin-bottom: 16px; color: var(--muted); line-height: 1.65; }
-.guide-sources { margin: 0; border: 0; }
-.guide-sources div { display: flex; gap: 0 16px; flex-wrap: wrap; margin-top: 4px; }
-.guide-sources a { gap: 4px; }
-@media (max-width: 380px) {
-  .guest-screening .resident-actions .button { padding-inline: 8px; }
-  .guide-intro { grid-template-columns: minmax(0, 1fr) 76px; }
-  .guide-intro p { font-size: .875rem; }
-  .guide-intro .guide-start { padding-inline: 12px; }
+.guide-question summary:hover, .guide-question[open] summary, .guide-topic-icon { color: var(--brand-strong); }
+.guide-toggle { margin-inline-start: auto; color: var(--muted); }
+.guide-question[open] .guide-toggle { transform: rotate(180deg); color: var(--brand-strong); }
+.guide-question p { max-width: 64ch; margin-bottom: 16px; color: var(--muted); line-height: 1.65; }
+.guide-questions .guide-question p { margin-inline-start: 32px; }
+.guide-sources {
+  padding: 16px 20px 8px;
+  border-radius: 16px;
+  background: var(--paper);
+}
+.guide-sources h2, .education-faq h2 { font-size: 1.125rem; font-weight: 760; line-height: 1.35; }
+.guide-sources a { display: flex; justify-content: space-between; }
+.guide-sources a + a { border-top: 1px solid var(--line); }
+.education-faq { scroll-margin-top: 16px; }
+.education-faq h2 { margin-bottom: 6px; }
+
+@media (min-width: 640px) {
+  .account-registration :is(.account-fields, .account-credentials) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .account-registration :is([data-field="name"], [data-field="villageId"], [data-field="address"]) { grid-column: 1 / -1; }
 }
 
-.guest-signin button { background: transparent; border: 0; padding: 0 4px; }
+@media (min-width: 760px) {
+  .guide-content {
+    grid-template-columns: minmax(0, 1fr) minmax(210px, 26%);
+    grid-template-areas: "questions sources" "faq sources";
+    align-items: start;
+    column-gap: clamp(24px, 4vw, 48px);
+  }
+  .guide-questions { grid-area: questions; }
+  .guide-sources { grid-area: sources; }
+  .education-faq { grid-area: faq; }
+}
+
+@media (max-width: 380px) {
+  .guest-screening .resident-actions .button { padding-inline: 8px; }
+  .guide-intro .guide-start { padding-inline: 12px; }
+}

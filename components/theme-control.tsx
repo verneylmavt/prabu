@@ -10,8 +10,8 @@ function readTheme(): Theme {
   return document.documentElement.dataset.theme === "dark" ? "dark" : "light";
 }
 
-function readInitialTheme(): Theme {
-  return "light";
+function readInitialTheme() {
+  return null;
 }
 
 function subscribe(listener: () => void) {
@@ -41,14 +41,14 @@ function selectTheme(theme: Theme) {
 }
 
 export function ThemeControl() {
-  const theme = useSyncExternalStore(subscribe, readTheme, readInitialTheme);
+  const theme = useSyncExternalStore<Theme | null>(subscribe, readTheme, readInitialTheme);
 
   return (
     <label className="button button-secondary theme-control" title="Tema">
       <Sun className="theme-icon-light" size={18} aria-hidden="true" />
       <Moon className="theme-icon-dark" size={18} aria-hidden="true" />
       <span className="theme-control-label" aria-hidden="true">Tema</span>
-      <select aria-label="Tema" value={theme} onChange={(event) => selectTheme(event.target.value === "dark" ? "dark" : "light")}>
+      <select aria-label="Tema" disabled={theme === null} value={theme ?? "light"} onChange={(event) => selectTheme(event.target.value === "dark" ? "dark" : "light")}>
         <option value="light">Terang</option>
         <option value="dark">Gelap</option>
       </select>

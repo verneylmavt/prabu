@@ -7,7 +7,8 @@
     "start": "next start",
     "lint": "eslint .",
     "typecheck": "next typegen && tsc --noEmit",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "test:browsers": "playwright test --config playwright.browsers.config.ts"
   },
   "type": "module",
   "private": true,

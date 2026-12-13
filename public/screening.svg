@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 144 128" fill="none">
+  <circle cx="72" cy="67" r="56" fill="#fff"/>
+  <path d="M78 115Q93 53 128 49Q124 94 78 115" fill="#abbffa"/>
+  <path d="M83 114Q100 89 119 65" stroke="#1249ab" stroke-width="1.5"/>
+  <path d="M91 114Q112 84 139 88Q133 108 91 114" fill="#206951"/>
+  <path d="M92 114Q112 99 127 95" stroke="#e8f3ed" stroke-width="1.5"/>
+  <path d="M58 119Q17 113 8 75Q44 76 58 119" fill="#38694e"/>
+  <path d="M54 115Q40 97 20 85" stroke="#e8f3ed" stroke-width="1.5"/>
+  <g transform="translate(34 16) rotate(-10 35 48)">
+    <rect x="3" y="5" width="72" height="93" rx="9" fill="#1249ab"/>
+    <rect width="72" height="94" rx="9" fill="#075bea"/>
+    <rect x="6" y="7" width="60" height="80" rx="4" fill="white"/>
+    <rect x="20" y="-4" width="32" height="16" rx="5" fill="#15376e"/>
+    <circle cx="36" cy="-2" r="7" fill="#15376e"/>
+    <circle cx="36" cy="-2" r="3" fill="white"/>
+    <g stroke-linecap="round" stroke-linejoin="round">
+      <rect x="12" y="23" width="12" height="12" rx="3" fill="#e8f3ed"/>
+      <rect x="12" y="43" width="12" height="12" rx="3" fill="#e8f3ed"/>
+      <rect x="12" y="63" width="12" height="12" rx="3" fill="#e7efff"/>
+      <path d="m15 29 2.5 2.2L22 26m-7 23 2.5 2.2L22 46" stroke="#206951" stroke-width="1.8"/>
+      <path d="M31 26h26" stroke="#1249ab" stroke-width="4"/>
+      <path d="M31 46h26M31 66h26" stroke="#abbffa" stroke-width="4"/>
+      <path d="M31 33h19M31 53h19M31 73h19" stroke="#dbe3ed" stroke-width="3"/>
+    </g>
+  </g>
+  <circle cx="98" cy="97" r="17.5" fill="#206951" stroke="white" stroke-width="3"/>
+  <path d="m90 97 6 6 11-13" stroke="white" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M4 42h12M10 36v12" stroke="#075bea" stroke-linecap="round" stroke-width="2.5"/>
+  <path d="M111 20h10M116 15v10" stroke="#206951" stroke-linecap="round" stroke-width="2.5"/>
+  <circle cx="24" cy="14" r="3" fill="#abbffa"/>
+  <circle cx="133" cy="33" r="3" fill="#abbffa"/>
+</svg>

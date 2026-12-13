@@ -3,6 +3,8 @@ import { notFound } from "next/navigation";
 import { Access } from "@/components/access";
 import { AccountRecovery } from "@/components/account-recovery";
 import { PublicHeader } from "@/components/site";
+import { InAppGuideProvider } from "@/components/in-app-guide";
+import { GuideContent } from "@/app/panduan/guide-content";
 import { accessHref } from "@/lib/access-route";
 import type { Role } from "@/lib/server/contracts";
 import { demoEnabled } from "@/lib/server/database";
@@ -36,13 +38,13 @@ export default async function AccessPage({ searchParams }: AccessPageProps) {
   const canRecover = recoveryEnabled();
   if (recovering && !canRecover) notFound();
   return (
-    <>
-      <PublicHeader current={guest ? "screening" : mode === "daftar" ? undefined : "login"} />
+    <InAppGuideProvider content={<GuideContent panel />}>
+      <PublicHeader inAppGuide current={guest ? "screening" : mode === "daftar" ? undefined : "login"} />
       <main className="site-width access-main">
         {recovering
           ? <AccountRecovery key={reset ? "reset" : "request"} reset={reset} signInHref={accessHref("login", destination, draft)} />
           : <Access key={JSON.stringify([destination, mode, role, draft])} destination={destination} mode={mode} role={role} draft={draft} canRecover={canRecover} demoAvailable={demoEnabled} />}
       </main>
-    </>
+    </InAppGuideProvider>
   );
 }

@@ -20,18 +20,8 @@ export default function Home() {
           <h1>Layanan TB untuk warga</h1>
         </header>
         <div className="home-columns">
-          <div className="home-care">
-            <ServiceShortcuts />
-            <ClinicSummary />
-            <Link href="/kenali-tb" className="guide-feature">
-              <div className="feature-text">
-                <h2>Kenali TB</h2>
-                <p>Kenali gejalanya dan kapan perlu periksa.</p>
-                <span className="feature-link">Baca panduan <ArrowRight size={16} aria-hidden="true" /></span>
-              </div>
-              <BookOpenText className="guide-book-icon" aria-hidden="true" strokeWidth={1.35} />
-            </Link>
-          </div>
+          <ServiceShortcuts />
+          <ClinicSummary />
           <section className="topic-index" aria-labelledby="topic-title">
             <h2 id="topic-title">Panduan warga</h2>
             <ul>
@@ -40,6 +30,14 @@ export default function Home() {
               ))}
             </ul>
           </section>
+          <Link href="/kenali-tb" className="guide-feature">
+            <div className="feature-text">
+              <h2>Kenali TB</h2>
+              <p>Kenali gejalanya dan kapan perlu periksa.</p>
+              <span className="feature-link">Baca panduan <ArrowRight size={16} aria-hidden="true" /></span>
+            </div>
+            <BookOpenText className="guide-book-icon" aria-hidden="true" strokeWidth={1.5} />
+          </Link>
         </div>
       </main>
       <PublicFooter />

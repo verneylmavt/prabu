@@ -1,5 +1,6 @@
 "use client";
 
+import { ChevronDown } from "lucide-react";
 import type { InputHTMLAttributes, ReactNode } from "react";
 
 type AccessControl = HTMLInputElement | HTMLSelectElement;
@@ -51,10 +52,13 @@ export function AccessField({ name, label, error, children, trailing, ...input }
   const attributes = { id, name, "aria-invalid": error ? true : undefined, "aria-describedby": error ? `${id}-error` : undefined };
   const control = <input {...input} {...attributes} />;
   return (
-    <div className="field access-field">
+    <div className="field access-field" data-field={name}>
       <label htmlFor={id}>{label}</label>
       {children
-        ? <select {...attributes} required={input.required} defaultValue="">{children}</select>
+        ? <div className="account-select-control">
+            <select {...attributes} required={input.required} defaultValue="">{children}</select>
+            <ChevronDown size={18} aria-hidden="true" />
+          </div>
         : trailing ? <div className="account-password-control">{control}{trailing}</div> : control}
       {error && <span className="access-field-error" id={`${id}-error`}>{error}</span>}
     </div>

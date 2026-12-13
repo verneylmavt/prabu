@@ -6,9 +6,11 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Education } from "@/components/education";
 import { ResidentWorkspace } from "@/components/resident";
-import { HeaderGuideLink, Wordmark } from "@/components/site";
+import { Wordmark } from "@/components/site";
+import { InAppGuide } from "@/components/in-app-guide";
 import { ThemeControl } from "@/components/theme-control";
 import { StaffWorkspace } from "@/components/staff";
+import type { NavigationGuard } from "@/components/staff-navigation";
 import type { Workspace } from "@/lib/server/contracts";
 import { clearScreeningDraft, getScreeningDraft } from "@/lib/screening-draft";
 import { loadWorkspace } from "@/lib/workspace-client";
@@ -49,10 +51,11 @@ export function WorkspaceShell() {
   const latestRequest = useRef(0);
   const writes = useRef(0);
   const currentTab = useRef(requestedTab);
+  const staffNavigationGuard = useRef<NavigationGuard | null>(null);
 
   useEffect(() => { currentTab.current = requestedTab; }, [requestedTab]);
 
-  const refresh = useCallback((quiet = false) => {
+  const refresh = useCallback(function fetchWorkspace(quiet = false) {
     if (writes.current) return;
     const request = ++latestRequest.current;
     void loadWorkspace().then((data) => {
@@ -60,6 +63,12 @@ export function WorkspaceShell() {
       if (!data.user) {
         const query = currentTab.current ? new URLSearchParams({ tujuan: currentTab.current }).toString() : "";
         router.replace(query ? `/masuk?${query}` : "/masuk");
+      } else if (data.user.role === "staff" && staffNavigationGuard.current) {
+        staffNavigationGuard.current(() => {
+          // A poll may have superseded this response while the discard dialog was open.
+          if (latestRequest.current === request) setWorkspace(data);
+          else fetchWorkspace();
+        }, { userId: data.user.id, quiet });
       } else {
         setWorkspace(data);
       }
@@ -143,10 +152,21 @@ export function WorkspaceShell() {
   const staffTab = staffNav.find(({ id }) => id === requestedTab)?.id ?? "overview";
   const items = isResident ? residentNav : staffNav;
   const selected = isResident ? residentTab : staffTab;
+  function guardTab(event: { preventDefault(): void }, tab: StaffTab | ResidentTab) {
+    if (!staffNavigationGuard.current) return;
+    event.preventDefault();
+    staffNavigationGuard.current(() => router.push(tabPath(tab)));
+  }
+
+  function requestLogout() {
+    if (staffNavigationGuard.current) staffNavigationGuard.current(logout);
+    else void logout();
+  }
+
   const navigation = (
     <nav className="workspace-nav" aria-label="Ruang layanan">
       {items.map(({ id, label, icon: Icon }) => (
-        <Link href={tabPath(id)} key={id} aria-current={id === selected ? "page" : undefined}>
+        <Link href={tabPath(id)} key={id} onNavigate={(event) => guardTab(event, id)} aria-current={id === selected ? "page" : undefined}>
           <Icon size={20} aria-hidden="true" /><span>{label}</span>
         </Link>
       ))}
@@ -157,16 +177,16 @@ export function WorkspaceShell() {
     <div className={isResident ? "workspace-shell" : "workspace-shell staff-shell"}>
       <header className="workspace-header">
         <div className="site-width workspace-header-inner">
-          <Wordmark workspace />
+          <Wordmark workspace onNavigate={(event) => guardTab(event, "overview")} />
           {isResident && navigation}
           <div className="workspace-user">
             <span className="role-label">{roleName[user.role]}</span>
-            <HeaderGuideLink />
+            <InAppGuide />
             <ThemeControl />
             <button type="button" className="icon-button" aria-label="Muat ulang data" title="Muat ulang data" disabled={loading || leaving} onClick={refreshNow}>
               <RefreshCw size={18} aria-hidden="true" />
             </button>
-            <button type="button" className="icon-button" disabled={leaving} aria-label="Keluar" title="Keluar" onClick={() => void logout()}>
+            <button type="button" className="icon-button" disabled={leaving} aria-label="Keluar" title="Keluar" onClick={requestLogout}>
               <LogOut size={19} aria-hidden="true" />
             </button>
           </div>
@@ -179,7 +199,7 @@ export function WorkspaceShell() {
           ? residentTab === "education"
             ? <Education embedded />
             : <ResidentWorkspace screeningDraft={getScreeningDraft(user.id)} onScreeningSent={clearScreeningDraft} active={residentTab} workspace={workspace} submitAction={submitAction} refreshWorkspace={refreshWorkspace} navigate={(tab) => router.push(tabPath(tab))} />
-          : <StaffWorkspace active={staffTab} workspace={workspace} submitAction={submitAction} navigate={(tab) => router.push(tabPath(tab))} />}
+          : <StaffWorkspace active={staffTab} workspace={workspace} submitAction={submitAction} navigationGuard={staffNavigationGuard} navigate={(tab) => router.push(tabPath(tab))} />}
       </main>
     </div>
   );

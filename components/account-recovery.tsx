@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, ArrowRight } from "lucide-react";
+import { ArrowLeft, ArrowRight, CircleCheck, Mail } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { AccessField, type FieldErrors, validateAccessForm } from "@/components/access-fields";
@@ -96,7 +96,10 @@ export function AccountRecovery({ reset, signInHref }: { reset: boolean; signInH
       </header>
       {complete ? (
         <div className="account-recovery-result">
-          <p role="status">{reset ? "Kata sandi berhasil diperbarui." : "Jika akun uji Anda terdaftar, tautan tersedia di kotak masuk uji yang ditetapkan untuk Anda selama 15 menit."}</p>
+          <p className="account-recovery-status" role="status">
+            {reset ? <CircleCheck size={20} aria-hidden="true" /> : <Mail size={20} aria-hidden="true" />}
+            <span>{reset ? "Kata sandi berhasil diperbarui." : "Jika akun uji Anda terdaftar, tautan tersedia di kotak masuk uji yang ditetapkan untuk Anda selama 15 menit."}</span>
+          </p>
           {reset
             ? <Link className="button button-primary" href={signInHref}>Masuk sebagai Warga <ArrowRight size={18} aria-hidden="true" /></Link>
             : <Link className="button button-primary" href={testInboxHref} target="_blank" rel="noopener noreferrer">Buka kotak masuk uji (tab baru) <ArrowRight size={18} aria-hidden="true" /></Link>}
@@ -156,17 +159,21 @@ export function TestInbox() {
           <ArrowRight size={18} aria-hidden="true" />
         </button>
       </form>
-      {messages && (
-        <div className="account-inbox-messages" aria-live="polite">
-          {messages.length === 0 && <p>Belum ada tautan pengaturan ulang yang aktif.</p>}
-          {messages.map(({ expiresAt, resetUrl }) => (
-            <div key={expiresAt}>
-              <p>Berlaku sampai <time dateTime={expiresAt}>{inboxExpiry.format(new Date(expiresAt))} WIB</time>.</p>
-              <a className="account-link" href={resetUrl} rel="noreferrer">Atur ulang kata sandi <ArrowRight size={16} aria-hidden="true" /></a>
-            </div>
-          ))}
-        </div>
-      )}
+      <div className="account-inbox-messages" aria-live="polite">
+        {messages && (messages.length === 0
+          ? <p>Belum ada tautan pengaturan ulang yang aktif.</p>
+          : <ul className="account-inbox-list">
+              {messages.map(({ expiresAt, resetUrl }) => (
+                <li key={expiresAt}>
+                  <Mail size={20} aria-hidden="true" />
+                  <div>
+                    <p>Berlaku sampai <time dateTime={expiresAt}>{inboxExpiry.format(new Date(expiresAt))} WIB</time>.</p>
+                    <a className="account-link" href={resetUrl} rel="noreferrer">Atur ulang kata sandi <ArrowRight size={16} aria-hidden="true" /></a>
+                  </div>
+                </li>
+              ))}
+            </ul>)}
+      </div>
     </section>
   );
 }

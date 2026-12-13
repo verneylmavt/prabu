@@ -4,6 +4,7 @@ import Link from "next/link";
 import prabuMark from "@/app/icon.svg";
 import { clinic } from "@/lib/clinic";
 import { ThemeControl } from "./theme-control";
+import { InAppGuide } from "./in-app-guide";
 
 const partners = [
   { logo: "/branding/fk-wm.webp", name: "Fakultas Kedokteran Universitas Katolik Widya Mandala", width: 126, height: 160 },
@@ -11,9 +12,12 @@ const partners = [
   { logo: "/branding/puskesmas-driyorejo.webp", name: "Puskesmas Driyorejo Gresik", width: 163, height: 160 },
 ];
 
-export function Wordmark({ workspace = false }: { workspace?: boolean }) {
+export function Wordmark({ workspace = false, onNavigate }: {
+  workspace?: boolean;
+  onNavigate?: React.ComponentProps<typeof Link>["onNavigate"];
+}) {
   return (
-    <Link className="wordmark" href={workspace ? "/ruang" : "/"} aria-label="Beranda PRABU TB">
+    <Link className="wordmark" href={workspace ? "/ruang" : "/"} onNavigate={onNavigate} aria-label="Beranda PRABU TB">
       <Image src={prabuMark} width={34} height={34} alt="" loading="eager" />
       <span>PRABU TB</span>
     </Link>
@@ -29,7 +33,10 @@ export function HeaderGuideLink({ current = false }: { current?: boolean }) {
   );
 }
 
-export function PublicHeader({ current }: { current?: "home" | "education" | "guide" | "login" | "screening" }) {
+export function PublicHeader({ current, inAppGuide = false }: {
+  current?: "home" | "education" | "guide" | "login" | "screening";
+  inAppGuide?: boolean;
+}) {
   return (
     <header className="public-header">
       <div className="site-width public-header-inner">
@@ -37,7 +44,7 @@ export function PublicHeader({ current }: { current?: "home" | "education" | "gu
         <nav className="public-nav" aria-label="Navigasi utama">
           <Link href="/" aria-current={current === "home" ? "page" : undefined}>Beranda</Link>
           <Link href="/kenali-tb" aria-current={current === "education" ? "page" : undefined}>Kenali TB</Link>
-          <HeaderGuideLink current={current === "guide"} />
+          {inAppGuide ? <InAppGuide /> : <HeaderGuideLink current={current === "guide"} />}
         </nav>
         <div className="public-header-actions">
           <ThemeControl />

@@ -71,7 +71,7 @@ test("a guest can continue after Ya with an optional detail", async ({ page }) =
   await expect(detail).toHaveValue("Contoh keterangan untuk pengujian.");
 });
 
-test("a visitor can read the education page, register, submit screening and see staff review", async ({ page, playwright, baseURL }) => {
+test("a visitor can read the education page, register, submit screening and see staff review", { tag: "@cross-browser" }, async ({ page, playwright, baseURL }) => {
   const resident = newResident();
   await page.goto("/kenali-tb");
   await expect(page.getByRole("heading", { name: "Kenali TB" })).toBeVisible();
@@ -189,7 +189,7 @@ test("a resident can submit all 16 Ya answers without optional details", async (
   expect(screenings[0].details).toEqual({});
 });
 
-test("linked contacts see separate statuses, can record treatment, and keep TPT history after conversion", async ({ page, playwright, baseURL }) => {
+test("linked contacts see separate statuses, can record treatment, and keep TPT history after conversion", { tag: "@cross-browser" }, async ({ page, playwright, baseURL }) => {
   const resident = newResident();
   const workspace = await action(page.request, "register", resident);
   const code = "999" + String(randomInt(1_000_000_000)).padStart(9, "0");
@@ -308,6 +308,12 @@ test("linked contacts see separate statuses, can record treatment, and keep TPT 
 
     await page.reload();
     await expect(contactStatus.getByText("Hasil positif", { exact: true })).toBeVisible();
+    await expect(contactStatus.getByText("Ditutup", { exact: true })).toBeVisible();
+    await expect(page.getByText("On treatment", { exact: true })).toHaveCount(0);
+    const recordedDay = calendar.locator('button[aria-current="date"]');
+    await recordedDay.focus();
+    await page.keyboard.press("Enter");
+    await expect(recordedDay).toBeFocused();
     await expect(calendar.getByText("Sudah ditandai diminum.")).toBeVisible();
     await expect(calendar.getByRole("button", { name: "Batalkan tanda", exact: true })).toHaveCount(0);
     await expect(calendar.getByRole("button", { name: "Unggah video", exact: true })).toHaveCount(0);
@@ -376,7 +382,7 @@ test("Loss to follow up pauses dose edits and keeps the resident's history and a
   }
 });
 
-test("the demo resident can access the workspace and open the active TB medication calendar", async ({ page }) => {
+test("the demo resident can access the workspace and open the active TB medication calendar", { tag: "@cross-browser" }, async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await signInDemoResident(page);
   await page.getByRole("navigation", { name: "Layanan warga" }).getByRole("link", { name: "Obat", exact: true }).click();

@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import type { Workspace } from "../lib/server/contracts";
 
-test("the public services fit in the first viewport at all four widths", async ({ page }) => {
+test("the public services fit in the first viewport at all four widths", { tag: "@cross-browser" }, async ({ page }) => {
   const errors: string[] = [];
   page.on("pageerror", error => errors.push(error.message));
   for (const width of [320, 390, 768, 1280]) {
@@ -55,7 +55,7 @@ test("the public footer reaches the bottom on short and scrolling pages", async 
   }
 });
 
-test("a visitor can begin screening in one tap and submit the same answers after sign-in", async ({ page }) => {
+test("a visitor can begin screening in one tap and submit the same answers after sign-in", { tag: "@cross-browser" }, async ({ page }) => {
   await page.goto("/");
   await page.getByRole("link", { name: "Skrining", exact: true }).click();
   await expect(page).toHaveTitle("Skrining mandiri | PRABU TB");
@@ -139,7 +139,7 @@ test("the Indonesian user guide is reachable and its contents navigate on mobile
   }
 });
 
-test("signing in midway preserves guest answers and resumes at the first unanswered question", async ({ page }) => {
+test("signing in midway preserves guest answers and resumes at the first unanswered question", { tag: "@cross-browser" }, async ({ page }) => {
   await page.goto("/masuk?tujuan=screening");
   await page.getByRole("radio", { name: "Ya", exact: true }).check();
   const detail = "Sekitar satu bulan";
