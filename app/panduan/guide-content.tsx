@@ -57,7 +57,7 @@ export function GuideContent({ panel = false }: { panel?: boolean }) {
             <ul>
               <li>Di <Link href="/" {...linkProps}>Beranda</Link>, buka <strong>Skrining mandiri</strong> untuk mulai sebelum masuk. <strong>Obat</strong> dan <strong>Kontak erat</strong> memerlukan akun Warga dengan rekam perawatan yang tertaut.</li>
               <li>Buka <Link href="/kenali-tb" {...linkProps}>Kenali TB</Link> di bagian atas atau bawah halaman. Di Beranda, pilih <strong>Panduan warga</strong> untuk membuka daftar topik, termasuk <Link href="/kenali-tb#tanya-jawab" {...linkProps}>Tanya jawab PRABU TB</Link>.</li>
-              <li>Di ringkasan <strong>Poli TB</strong>, gunakan ikon <strong className={styles.control}><Phone aria-hidden="true" />Telepon</strong> untuk menelepon atau <strong className={styles.control}><MapPin aria-hidden="true" />Lokasi</strong> untuk membuka peta. Poli buka Senin–Kamis, 07.30–12.00 WIB. Jumat dan Sabtu, petugas berkegiatan di desa. Lihat alamat, jadwal lengkap, telepon, dan email di bagian bawah halaman.</li>
+              <li>Di ringkasan <strong>Poli TB</strong>, gunakan ikon <strong className={styles.control}><Phone aria-hidden="true" />Telepon</strong> untuk menelepon atau <strong className={styles.control}><MapPin aria-hidden="true" />Lokasi</strong> untuk membuka peta. Poli buka Senin–Kamis, 07.30–12.00 WIB. Jumat dan Sabtu, petugas berkegiatan di desa. Buka <strong>Poli TB Puskesmas Driyorejo</strong> di bawah halaman untuk melihat jadwal, alamat, dan kontak.</li>
             </ul>
 
             <h3>Mengubah tampilan</h3>

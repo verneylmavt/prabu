@@ -216,13 +216,25 @@
 
 .footer-clinic {
   flex-basis: 100%;
-  padding-top: 16px;
-  border-top: 1px solid var(--line);
+  border-block: 1px solid var(--line);
 }
 
-.footer-clinic h2 {
-  font-size: 1.05rem;
+.footer-clinic summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 52px;
+  font-size: .9rem;
+  font-weight: 680;
+  cursor: pointer;
+  list-style: none;
 }
+
+.footer-clinic summary::-webkit-details-marker { display: none; }
+.footer-clinic summary:hover { color: var(--brand); }
+.footer-clinic summary svg { flex: none; color: var(--muted); }
+.footer-clinic[open] summary svg { transform: rotate(180deg); }
 
 .footer-clinic h3 {
   font-size: .9rem;
@@ -232,7 +244,7 @@
   display: grid;
   grid-template-columns: 1fr 1.3fr 1fr;
   gap: 16px 24px;
-  margin-top: 12px;
+  padding-block: 4px 12px;
   font-size: .85rem;
   color: var(--muted);
 }
@@ -278,20 +290,14 @@
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 12px 24px;
-  border-top: 1px solid var(--line);
-  padding-top: 16px;
-}
-
-.footer-partnership p {
-  max-width: 58ch;
+  gap: 4px 16px;
 }
 
 .footer-partners {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 12px 18px;
+  gap: 12px;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -300,18 +306,13 @@
 .footer-partners img {
   display: block;
   width: auto;
-  height: 56px;
+  height: 36px;
 }
 
 [data-theme="dark"] .footer-partners {
   padding: 8px 12px;
   border-radius: 12px;
   background: #f5f7fb;
-}
-
-.footer-creator {
-  flex-basis: 100%;
-  padding-top: 2px;
 }
 
 @media (max-width: 1120px) {

@@ -47,7 +47,7 @@ test("the public footer reaches the bottom on short and scrolling pages", async 
       await page.goto(path);
       const footer = page.getByRole("contentinfo");
       await footer.scrollIntoViewIfNeeded();
-      await expect(footer.getByText("Kolaborasi Fakultas Kedokteran Universitas Katolik Widya Mandala dan Puskesmas Driyorejo Gresik.", { exact: true })).toBeVisible();
+      await expect(footer.locator("details")).toHaveJSProperty("open", false);
       const partners = footer.getByRole("list", { name: "Mitra PRABU TB" });
       for (const name of ["Fakultas Kedokteran Universitas Katolik Widya Mandala", "Universitas Katolik Widya Mandala", "Puskesmas Driyorejo Gresik"]) {
         const logo = partners.getByRole("img", { name, exact: true });

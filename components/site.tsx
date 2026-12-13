@@ -1,4 +1,4 @@
-import { ArrowUpRight, BookOpenText, LogIn, MapPin, Phone } from "lucide-react";
+import { ArrowUpRight, BookOpenText, ChevronDown, LogIn, MapPin, Phone } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import prabuMark from "@/app/icon.svg";
@@ -76,17 +76,14 @@ export function PublicFooter() {
   return (
     <footer className="public-footer">
       <div className="site-width footer-inner">
-        <div>
-          <Wordmark />
-          <p>Platform Respons, Aksi, dan Bina Upaya Tuberkulosis</p>
-        </div>
+        <Wordmark />
         <nav aria-label="Tautan informasi">
           <Link href="/kenali-tb">Kenali TB</Link>
           <Link href="/kenali-tb#tanya-jawab">Tanya jawab</Link>
           <Link href="/panduan">Panduan Pengguna</Link>
         </nav>
-        <section className="footer-clinic" aria-labelledby="footer-clinic-title">
-          <h2 id="footer-clinic-title">Poli TB Puskesmas Driyorejo</h2>
+        <details className="footer-clinic">
+          <summary>Poli TB Puskesmas Driyorejo <ChevronDown size={18} aria-hidden="true" /></summary>
           <div className="footer-clinic-details">
             <div>
               <h3>Jadwal Poli TB</h3>
@@ -94,12 +91,12 @@ export function PublicFooter() {
                 <div><dt>{clinic.weekday}</dt><dd>{clinic.hours}</dd></div>
                 <div><dt>{clinic.villageDays}</dt><dd>{clinic.villageHours}</dd></div>
               </dl>
-              <a href={clinic.source} target="_blank" rel="noreferrer">Jadwal resmi Puskesmas <ArrowUpRight size={15} aria-hidden="true" /></a>
+              <a href={clinic.source} target="_blank" rel="noreferrer">Jadwal resmi <ArrowUpRight size={15} aria-hidden="true" /></a>
             </div>
             <div>
               <h3>Alamat</h3>
               <address>{clinic.address}</address>
-              <a href={clinic.map} target="_blank" rel="noreferrer">Lokasi Puskesmas <ArrowUpRight size={15} aria-hidden="true" /></a>
+              <a href={clinic.map} target="_blank" rel="noreferrer">Buka peta <ArrowUpRight size={15} aria-hidden="true" /></a>
             </div>
             <div>
               <h3>Kontak</h3>
@@ -109,16 +106,15 @@ export function PublicFooter() {
               </ul>
             </div>
           </div>
-        </section>
+        </details>
         <div className="footer-partnership">
-          <p>Kolaborasi Fakultas Kedokteran Universitas Katolik Widya Mandala dan Puskesmas Driyorejo Gresik.</p>
           <ul className="footer-partners" aria-label="Mitra PRABU TB">
             {partners.map(({ logo, name, width, height }) => (
               <li key={logo}><Image src={logo} alt={name} width={width} height={height} unoptimized /></li>
             ))}
           </ul>
+          <p className="footer-creator">© 2026 PRABU TB · <a href="https://verneylmavt.com/" target="_blank" rel="noreferrer">@verneylmavt</a></p>
         </div>
-        <p className="footer-creator">© 2026 PRABU TB · Dikembangkan oleh <a href="https://verneylmavt.com/" target="_blank" rel="noreferrer">@verneylmavt</a></p>
       </div>
     </footer>
   );

@@ -63,6 +63,11 @@ test("the clinic summary has icon-only links and the footer lists the published 
   }
 
   const footer = page.getByRole("contentinfo");
+  const toggle = footer.locator("summary");
+  await expect(toggle).toHaveText("Poli TB Puskesmas Driyorejo");
+  await expect(footer.locator("address")).toBeHidden();
+  await toggle.focus();
+  await page.keyboard.press("Enter");
   await expect(footer.getByText("Jumat–Sabtu", { exact: true })).toBeVisible();
   await expect(footer.getByText("Kegiatan di desa", { exact: true })).toBeVisible();
   await expect(footer.getByText(/Jl\. Raya Driyorejo No\. 3/)).toBeVisible();
@@ -71,13 +76,10 @@ test("the clinic summary has icon-only links and the footer lists the published 
   await expect(footer.getByRole("link", { name: "pkm.driyorejo@gmail.com" })).toHaveAttribute("href", "mailto:pkm.driyorejo@gmail.com");
   const creator = footer.getByRole("link", { name: "@verneylmavt", exact: true });
   await expect(creator).toHaveAttribute("href", "https://verneylmavt.com/");
-  await expect(footer.getByText(/© 2026 PRABU TB · Dikembangkan oleh/)).toBeVisible();
-  const [partners, credit] = await Promise.all([
-    footer.getByRole("list", { name: "Mitra PRABU TB" }).boundingBox(),
-    creator.boundingBox(),
-  ]);
-  if (!partners || !credit) throw new Error("Missing partner logos or creator credit");
-  expect(credit.y).toBeGreaterThan(partners.y + partners.height);
+  await expect(footer.getByText(/© 2026 PRABU TB/)).toBeVisible();
+  await page.keyboard.press("Space");
+  await expect(footer.locator("address")).toBeHidden();
+  await expect(creator).toBeVisible();
 });
 
 for (const role of ["Warga", "Kader Desa", "Petugas PKM"]) {
