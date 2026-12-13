@@ -854,8 +854,9 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .resident-care-layout .resident-calendar-sheet { margin-inline: calc(4px - var(--gutter)); padding-inline: 0; }
-  .resident-care-layout .resident-calendar-sheet > :not(.resident-calendar-scroller) { margin-inline: calc(var(--gutter) - 4px); }
+  /* Expand the whole card so seven 44px day buttons stay inside its border. */
+  .resident-calendar-sheet { margin-inline: calc(4px - var(--gutter)); padding-inline: 0; }
+  .resident-calendar-sheet > :not(.resident-calendar-scroller) { margin-inline: calc(var(--gutter) - 4px); }
 }
 
 .resident-self-start {

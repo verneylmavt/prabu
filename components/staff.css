@@ -830,11 +830,6 @@ button.staff-stat {
   .staff-date-range {
     grid-template-columns: minmax(0, 1fr);
   }
-
-  .staff-detail-grid .resident-calendar-scroller {
-    /* Reclaim the page gutter and panel padding for seven 44px day buttons. */
-    margin-inline: calc(4px - var(--gutter) - 16px);
-  }
 }
 
 .staff-facts {

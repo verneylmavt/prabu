@@ -187,7 +187,7 @@ test("contact filters and compact biodata work in the staff split view", { tag: 
   await expect(list.getByRole("group", { name: "Filter aktif", exact: true })).toHaveText("Negatif");
 });
 
-test("staff can see all seven medication calendar columns at 320px", async ({ page }) => {
+test("staff calendar fits all seven columns inside its card on narrow screens", { tag: "@cross-browser" }, async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 800 });
   await signIn(page, "Petugas");
   await page.getByRole("link", { name: "Pasien", exact: true }).click();
@@ -197,15 +197,22 @@ test("staff can see all seven medication calendar columns at 320px", async ({ pa
   const calendar = page.getByRole("region", { name: "Kalender minum obat" });
   await calendar.scrollIntoViewIfNeeded();
   await expect(calendar.getByText("Min", { exact: true })).toBeInViewport({ ratio: 1 });
-  const days = await calendar.locator(".resident-day").all();
-  const boxes = await Promise.all(days.map((day) => day.boundingBox()));
-  expect(boxes.length).toBeGreaterThan(27);
-  for (const box of boxes) {
-    if (!box) throw new Error("A calendar day is missing its touch target");
-    expect(box.width).toBeGreaterThanOrEqual(44);
-    expect(box.height).toBeGreaterThanOrEqual(44);
-    expect(box.x).toBeGreaterThanOrEqual(0);
-    expect(box.x + box.width).toBeLessThanOrEqual(320);
+  for (const width of [320, 360, 374, 375, 380, 390]) {
+    await page.setViewportSize({ width, height: 800 });
+    const layout = await calendar.evaluate((card) => {
+      const bounds = card.getBoundingClientRect();
+      const days = Array.from(card.querySelectorAll(".resident-day"), (day) => day.getBoundingClientRect());
+      return {
+        visible: bounds.left >= 0 && bounds.right <= window.innerWidth,
+        count: days.length,
+        contained: days.every((day) => day.left >= bounds.left && day.right <= bounds.right),
+        smallest: Math.min(...days.map((day) => Math.min(day.width, day.height))),
+      };
+    });
+    expect(layout.visible).toBe(true);
+    expect(layout.count).toBeGreaterThan(27);
+    expect(layout.contained, `Calendar buttons at ${width}px`).toBe(true);
+    expect(layout.smallest).toBeGreaterThanOrEqual(44);
   }
 });
 

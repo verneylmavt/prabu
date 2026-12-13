@@ -14,6 +14,7 @@ Use the responsive redesign at `824ced8` as the baseline. Keep both palettes, cl
 
 - `npm run lint`, `npm run typecheck` and `npm run build` passed.
 - `npm run test:e2e` passed 77 tests. `npm run test:browsers` passed 20 workflows each in desktop Chromium, mobile WebKit and desktop Firefox.
+- A follow-up check reproduced a calendar grid crossing its card border at 320 px. The shared calendar now widens its card. The staff calendar, resident calendar and screening history passed nine focused checks across the same three browsers.
 - The production build passed 500 layout checks and 200 automated accessibility scans across 25 views in two themes. Chromium covered 320, 390, 768, 1024, 1280 and 1440 px. WebKit covered 320 and 390 px. Firefox covered 768 and 1280 px. Mobile checks used emulation.
 - Separate browser sessions confirmed that the resident and Petugas see 16 answers and Kader sees the 14 permitted answers for the assigned village. In all three engines, retrying after a simulated failed submission kept the answers, optional note and consent.
 
