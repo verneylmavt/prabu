@@ -1,6 +1,8 @@
 export type Role = "resident" | "kader" | "staff";
-export type ScreeningStatus = "unexamined" | "pending" | "negative" | "positive";
-export type TreatmentStatus = "pending" | "active" | "completed" | "restart";
+export type ScreeningStatus = "unexamined" | "pending" | "negative" | "positive" | "positive_so" | "positive_ro";
+export type TreatmentStatus = "pending" | "active" | "completed" | "restart" | "lost_to_follow_up";
+export type PatientDiagnosis = "clinical" | "tb_so" | "tb_ro";
+export type AgeGroup = "child" | "adult" | "senior";
 export type Assessment = "pending" | "negative" | "positive";
 export type AppointmentStatus = "scheduled" | "attended" | "missed" | "cancelled";
 
@@ -36,10 +38,11 @@ export interface Screening {
   id: number;
   person: Person;
   status: ScreeningStatus;
+  ageGroup: AgeGroup | null;
   answers: Record<string, boolean>;
   details: Record<string, string>;
   questions: Question[];
-  questionnaireVersion: 1 | 2;
+  questionnaireVersion: 1 | 2 | 3;
   submittedAt: string;
   notes: string;
   convertedCaseId: number | null;
@@ -92,6 +95,10 @@ export interface CareCase {
   person: Person;
   kind: "patient" | "contact";
   status: TreatmentStatus;
+  diagnosis: PatientDiagnosis | null;
+  ageGroup: AgeGroup | null;
+  dateOfBirth?: string | null;
+  health?: { hiv: boolean | null; diabetes: boolean | null };
   assessment: Assessment;
   notes: string;
   sourceCaseId: number | null;

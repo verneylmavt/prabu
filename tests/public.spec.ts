@@ -61,15 +61,13 @@ test("a visitor can begin screening in one tap and submit the same answers after
   await expect(page).toHaveTitle("Skrining mandiri | PRABU TB");
   const initial: Workspace = (await (await page.request.get("/api/workspace")).json()).data;
   expect(initial.user).toBeNull();
-  expect(initial.questions).toHaveLength(9);
+  expect(initial.questions).toHaveLength(16);
   const detail = "Batuk berdahak selama satu bulan.";
   for (const [index, question] of initial.questions.entries()) {
     await expect(page.getByText(question.text, { exact: true })).toBeVisible();
-    await page.getByRole("radio", { name: index === 0 ? "Ya" : "Tidak", exact: true }).check();
+    await page.getByRole("radio", { name: index < 2 ? "Ya" : "Tidak", exact: true }).check();
     if (index === 0) {
       const followUp = page.getByRole("textbox");
-      await page.getByRole("button", { name: "Lanjut", exact: true }).click();
-      await expect(followUp).toHaveAttribute("aria-invalid", "true");
       await followUp.fill(detail);
     }
     await page.getByRole("button", { name: "Lanjut", exact: true }).click();
@@ -81,8 +79,9 @@ test("a visitor can begin screening in one tap and submit the same answers after
   await page.getByRole("button", { name: "Kirim skrining" }).click();
   await expect(page.getByRole("heading", { name: "Skrining berhasil dikirim" })).toBeVisible();
   const result: Workspace = (await (await page.request.get("/api/workspace")).json()).data;
-  const submitted = result.screenings.find(record => initial.questions.every((q, i) => record.answers[q.id] === (i === 0)));
+  const submitted = result.screenings.find(record => initial.questions.every((q, i) => record.answers[q.id] === (i < 2)));
   expect(submitted?.details?.[initial.questions[0].id]).toBe(detail);
+  expect(submitted?.details?.[initial.questions[1].id]).toBeUndefined();
 });
 
 test("home guide links open the matching TB answer", async ({ page }) => {
@@ -113,6 +112,30 @@ test("the home guide links to the shared PRABU TB service FAQs", async ({ page }
     await expect(content).toBeHidden();
     await faq.getByText(title, { exact: true }).click();
     await expect(content).toBeVisible();
+  }
+});
+
+test("the Indonesian user guide is reachable and its contents navigate on mobile and desktop", async ({ page }) => {
+  for (const width of [320, 1280]) {
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto("/");
+    await page.getByRole("banner").getByRole("link", { name: "Panduan Pengguna" }).click();
+    await expect(page).toHaveTitle("Panduan Pengguna | PRABU TB");
+    await expect(page.getByRole("heading", { name: "Panduan Pengguna PRABU TB" })).toBeVisible();
+    const contents = page.getByRole("navigation", { name: "Daftar isi" });
+    for (const [label, section] of [
+      ["Beranda dan akun", "mulai"], ["Warga", "warga"], ["Kader Desa", "kader"],
+      ["Petugas PKM", "petugas"], ["Fitur Preview", "preview"],
+    ]) {
+      await contents.getByRole("link", { name: label, exact: true }).click();
+      await expect(page).toHaveURL(new RegExp(`/panduan#${section}$`));
+      await expect(page.getByRole("heading", { name: label, exact: true })).toBeInViewport();
+    }
+    await page.getByText("Lihat 16 pertanyaan skrining", { exact: true }).click();
+    const questions = page.locator("#warga details").first().getByRole("listitem");
+    await expect(questions).toHaveCount(16);
+    await expect(questions.last()).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
   }
 });
 

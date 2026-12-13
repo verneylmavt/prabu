@@ -39,19 +39,23 @@ async function fixture(run: (db: Connection, staff: User, resident: User) => Pro
   }
 }
 
-test("registration and screening preserve date of birth and require each positive detail", () => fixture(async (db, _staff, resident) => {
+test("registration preserves date of birth and revised screening accepts optional positive details", () => fixture(async (db, _staff, resident) => {
   await expect(act(db, null, "login", { role: "kader", email: person.email, password: person.password }))
     .rejects.toMatchObject({ status: 401 });
   expect(await db.prepare("SELECT date_of_birth,self_registered FROM users WHERE id = ?").get(resident.id))
     .toMatchObject({ date_of_birth: person.dateOfBirth, self_registered: 1 });
-  expect(questions).toHaveLength(9);
+  expect(questions).toHaveLength(16);
   const [positive] = questions;
   const answers = Object.fromEntries(questions.map(({ id }) => [id, id === positive.id]));
-  await expect(act(db, resident, "submit-screening", { consent: true, answers, details: { [positive.id]: " " } })).rejects.toThrow();
+  await expect(act(db, resident, "submit-screening", { consent: true, answers: Object.fromEntries(Object.entries(answers).slice(1)) })).rejects.toThrow();
   expect(await db.prepare("SELECT 1 FROM screenings WHERE user_id = ?").get(resident.id)).toBeUndefined();
-  await act(db, resident, "submit-screening", { consent: true, answers, details: { [positive.id]: "Sejak kemarin." } });
-  expect(await db.prepare("SELECT status,questionnaire_version,details FROM screenings WHERE user_id = ?").get(resident.id))
-    .toMatchObject({ status: "unexamined", questionnaire_version: 2, details: JSON.stringify({ [positive.id]: "Sejak kemarin." }) });
+  await act(db, resident, "submit-screening", { consent: true, answers, details: { [positive.id]: " " } });
+  await act(db, resident, "submit-screening", { consent: true, answers, details: { [positive.id]: " Sejak kemarin. " } });
+  expect(await db.prepare("SELECT status,questionnaire_version,details FROM screenings WHERE user_id = ? ORDER BY id").all(resident.id))
+    .toEqual([
+      { status: "unexamined", questionnaire_version: 3, details: "{}" },
+      { status: "unexamined", questionnaire_version: 3, details: JSON.stringify({ [positive.id]: "Sejak kemarin." }) },
+    ]);
 }));
 
 test("Staff links matching contacts, reuses a confirmed patient on conversion, and detaches deleted links", () => fixture(async (db, staff, resident) => {
@@ -70,16 +74,16 @@ test("Staff links matching contacts, reuses a confirmed patient on conversion, a
   await act(db, staff, "configure-treatment", { caseId: contact, code: "900018001", startDate: today });
   await act(db, resident, "activate-treatment", { caseId: contact, kind: "contact", code: "900018001" });
   await act(db, resident, "log-dose", { caseId: contact, date: today, taken: true });
-  await act(db, staff, "create-patient", { ...person, confirmed: true });
-  await expect(act(db, staff, "create-patient", { ...person, confirmed: true })).rejects.toMatchObject({ status: 409 });
-  await expect(act(db, staff, "create-patient", { ...person, villageId: "driyorejo", confirmed: true })).rejects.toMatchObject({ status: 409 });
+  await act(db, staff, "create-patient", { ...person, confirmed: true, diagnosis: "tb_so" });
+  await expect(act(db, staff, "create-patient", { ...person, confirmed: true, diagnosis: "tb_so" })).rejects.toMatchObject({ status: 409 });
+  await expect(act(db, staff, "create-patient", { ...person, villageId: "driyorejo", confirmed: true, diagnosis: "tb_so" })).rejects.toMatchObject({ status: 409 });
   await act(db, staff, "update-contact", { caseId: contact, assessment: "positive" });
-  await act(db, staff, "convert-contact", { caseId: contact });
+  await act(db, staff, "convert-contact", { caseId: contact, diagnosis: "tb_so" });
   const patient = Number((await db.prepare("SELECT converted_case_id FROM care_cases WHERE id = ?").get(contact))?.converted_case_id);
   expect(await db.prepare("SELECT user_id FROM care_cases WHERE id = ?").get(patient)).toMatchObject({ user_id: resident.id });
   await act(db, resident, "submit-screening", { consent: true, answers: Object.fromEntries(questions.map(({ id }) => [id, false])) });
   const screeningId = Number((await db.prepare("SELECT id FROM screenings WHERE user_id = ?").get(resident.id))?.id);
-  await act(db, staff, "update-screening", { screeningId, status: "positive", notes: "Tindak lanjut uji." });
+  await act(db, staff, "update-screening", { screeningId, status: "positive_so", notes: "Tindak lanjut uji." });
   await act(db, staff, "convert-screening", { screeningId });
   await act(db, staff, "create-contact", {
     ...person, nik: "9000000000001002", phone: "081200001002", sourceCaseId: patient,
@@ -131,7 +135,7 @@ test("late doses require an exact-date verification and a confirmed miss require
   const started = offsetDays(today, -3);
   const firstMissing = offsetDays(today, -2);
   const secondMissing = offsetDays(today, -1);
-  await act(db, staff, "create-patient", { ...person, confirmed: true });
+  await act(db, staff, "create-patient", { ...person, confirmed: true, diagnosis: "tb_so" });
   const caseId = Number((await db.prepare("SELECT id FROM care_cases WHERE nik = ? AND kind = 'patient'").get(person.nik))?.id);
   await act(db, staff, "configure-treatment", { caseId, code: "900018002", startDate: offsetDays(today, -1) });
   await act(db, resident, "activate-treatment", { caseId, kind: "patient", code: "900018002" });
@@ -146,7 +150,9 @@ test("late doses require an exact-date verification and a confirmed miss require
   await act(db, staff, "record-followup", { caseId, date: firstMissing, notes: "Tervalidasi.", outcome: "verified_taken" });
   await expect(act(db, resident, "log-dose", { caseId, date: secondMissing, taken: true })).rejects.toMatchObject({ status: 409 });
   await act(db, resident, "log-dose", { caseId, date: firstMissing, taken: true });
+  await act(db, staff, "pause-treatment", { caseId, courseId });
   await act(db, staff, "record-followup", { caseId, date: secondMissing, notes: "Tidak diminum.", outcome: "confirmed_missed" });
+  await expect(act(db, staff, "resume-treatment", { caseId, courseId })).rejects.toMatchObject({ status: 409 });
   await expect(act(db, staff, "record-followup", { caseId, date: secondMissing, notes: "Koreksi.", outcome: "verified_taken" }))
     .rejects.toMatchObject({ status: 409 });
   await expect(act(db, staff, "update-treatment", { caseId, status: "completed" })).rejects.toMatchObject({ status: 409 });
@@ -156,6 +162,8 @@ test("late doses require an exact-date verification and a confirmed miss require
     .toMatchObject({ status: "restart", closed_at: expect.any(String) });
   expect(await db.prepare("SELECT course_id,status FROM appointments WHERE case_id = ?").get(caseId))
     .toMatchObject({ course_id: courseId, status: "cancelled" });
+  expect(await db.prepare("SELECT loss_to_follow_up_at FROM treatment_courses WHERE case_id = ? AND closed_at IS NULL").get(caseId))
+    .toMatchObject({ loss_to_follow_up_at: null });
   await expect(act(db, resident, "log-dose", { caseId, courseId, date: today, taken: true })).rejects.toMatchObject({ status: 409 });
   await act(db, resident, "log-dose", { caseId, date: today, taken: true });
   expect(await db.prepare("SELECT count(*) AS total FROM course_doses WHERE date = ? AND course_id IN (SELECT id FROM treatment_courses WHERE case_id = ?)")
@@ -192,12 +200,12 @@ test("TPT is ready for Staff completion after all 90 scheduled doses are logged"
   await expect(act(db, resident, "log-dose", { caseId, date: today, taken: false })).rejects.toMatchObject({ status: 409 });
 }));
 
-test("stale control and side-effect forms cannot update a replacement record after Hapus", () => fixture(async (db, staff, resident) => {
+test("stale care forms cannot update a replacement record after Hapus", () => fixture(async (db, staff, resident) => {
   const today = localDay();
   const visitDate = offsetDays(today, 1);
   const code = "900018005";
   async function enrollAndReport() {
-    await act(db, staff, "create-patient", { ...person, confirmed: true });
+    await act(db, staff, "create-patient", { ...person, confirmed: true, diagnosis: "clinical" });
     const record = (await workspace(db, staff)).cases.find(({ person: candidate }) => candidate.nik === person.nik)!;
     const { id: caseId } = record;
     await act(db, staff, "configure-treatment", { caseId, code, startDate: today });
@@ -219,6 +227,7 @@ test("stale control and side-effect forms cannot update a replacement record aft
 
   const replacement = await enrollAndReport();
   expect(replacement.record.id).toBe(caseId);
+  expect(replacement.record.courseId).toBe(old.record.courseId);
   expect(replacement.visit.id).toBe(old.visit.id);
   expect(replacement.record.sideEffects[0].id).toBe(old.record.sideEffects[0].id);
   await expect(act(db, staff, "update-appointment", {
@@ -228,9 +237,21 @@ test("stale control and side-effect forms cannot update a replacement record aft
     caseId, caseCreatedAt, reportId: old.record.sideEffects[0].id, submittedAt: old.record.sideEffects[0].submittedAt,
     status: "resolved",
   })).rejects.toMatchObject({ status: 409 });
+  await expect(act(db, staff, "update-patient-profile", {
+    caseId, caseCreatedAt, hiv: true, diabetes: false,
+  })).rejects.toMatchObject({ status: 409 });
+  await expect(act(db, staff, "confirm-patient-diagnosis", {
+    caseId, caseCreatedAt, diagnosis: "tb_ro",
+  })).rejects.toMatchObject({ status: 409 });
+  const courseId = old.record.courseId;
+  await expect(act(db, staff, "pause-treatment", { caseId, caseCreatedAt, courseId })).rejects.toMatchObject({ status: 409 });
+  await act(db, staff, "pause-treatment", { caseId, caseCreatedAt: replacement.record.createdAt, courseId });
+  await expect(act(db, staff, "resume-treatment", { caseId, caseCreatedAt, courseId })).rejects.toMatchObject({ status: 409 });
   const current = await workspace(db, staff);
   expect(current.appointments.find(({ id }) => id === replacement.visit.id)?.status).toBe("scheduled");
-  expect(current.cases.find(({ id }) => id === caseId)?.sideEffects[0].status).toBe("pending");
+  const patient = current.cases.find(({ id }) => id === caseId);
+  expect(patient?.sideEffects[0].status).toBe("pending");
+  expect(patient).toMatchObject({ diagnosis: "clinical", status: "lost_to_follow_up", health: { hiv: null, diabetes: null } });
 }));
 
 for (const { kind, lastDoseOffset } of [{ kind: "patient", lastDoseOffset: 179 }, { kind: "contact", lastDoseOffset: 89 }] as const) {
@@ -238,7 +259,7 @@ for (const { kind, lastDoseOffset } of [{ kind: "patient", lastDoseOffset: 179 }
     const today = localDay();
     const plannedStart = offsetDays(today, -2);
     const code = "900018006";
-    await act(db, staff, `create-${kind}`, { ...person, confirmed: true });
+    await act(db, staff, `create-${kind}`, { ...person, confirmed: true, diagnosis: "tb_so" });
     const caseId = (await workspace(db, staff)).cases.find(({ person: owner }) => owner.nik === person.nik)!.id;
     if (kind === "contact") await act(db, staff, "link-contact", { caseId });
     await act(db, staff, "configure-treatment", { caseId, code, startDate: plannedStart });
@@ -278,7 +299,7 @@ test("conversion archives the TPT status that applied when the positive result p
   const read = async () => (await workspace(db, staff)).cases.find(({ id }) => id === caseId);
   expect(await read()).toMatchObject({ status: "restart", overdueDates: [offsetDays(today, -1)] });
   await act(db, staff, "update-contact", { caseId, assessment: "positive" });
-  await act(db, staff, "convert-contact", { caseId });
+  await act(db, staff, "convert-contact", { caseId, diagnosis: "tb_so" });
   expect(await read()).toMatchObject({ converted: true, courseHistory: [{ status: "restart", firstDoseDate: firstDose }] });
 }));
 
@@ -287,7 +308,7 @@ test("clearing the first dose preserves schedules written by the rollback versio
   const plannedStart = offsetDays(today, -2);
   const plannedEnd = offsetDays(plannedStart, 179);
   const code = "900018008";
-  await act(db, staff, "create-patient", { ...person, confirmed: true });
+  await act(db, staff, "create-patient", { ...person, confirmed: true, diagnosis: "tb_so" });
   const record = (await workspace(db, staff)).cases.find(({ person: owner }) => owner.nik === person.nik)!;
   const caseId = record.id;
   const courseId = record.courseId;
@@ -313,4 +334,91 @@ test("clearing the first dose preserves schedules written by the rollback versio
   expect(await read()).toMatchObject({ status: "pending", startDate: today, endDate: offsetDays(today, 179), activated: true });
   await act(db, resident, "log-dose", { caseId, date: today, taken: true });
   expect(await read()).toMatchObject({ status: "active", firstDoseDate: today });
+}));
+
+test("clinical enrollment, typed screening results, and patient profile stay separate", () => fixture(async (db, staff, resident) => {
+  const answers = Object.fromEntries(questions.map(({ id }) => [id, false]));
+  await act(db, resident, "submit-screening", { consent: true, answers });
+  const screeningId = Number((await db.prepare("SELECT id FROM screenings WHERE user_id = ?").get(resident.id))?.id);
+  await act(db, staff, "update-screening", { screeningId, status: "pending" });
+  await expect(act(db, staff, "convert-screening", { screeningId })).rejects.toMatchObject({ status: 409 });
+  await act(db, staff, "convert-screening", { screeningId, diagnosis: "clinical" });
+  const patient = await db.prepare("SELECT id,diagnosis,date_of_birth FROM care_cases WHERE user_id = ?").get(resident.id);
+  expect(patient).toMatchObject({ diagnosis: "clinical", date_of_birth: person.dateOfBirth });
+  const caseId = Number(patient?.id);
+  expect(await db.prepare("SELECT status FROM screenings WHERE id = ?").get(screeningId)).toMatchObject({ status: "pending" });
+  const today = localDay();
+  await act(db, staff, "configure-treatment", { caseId, code: "900018009", startDate: today });
+  const schedule = db.prepare("SELECT id,start_date,end_date,first_dose_on FROM treatment_courses WHERE case_id = ?");
+  const beforeDiagnosis = await schedule.get(caseId);
+
+  await expect(act(db, staff, "confirm-patient-diagnosis", { caseId, screeningId, diagnosis: "tb_ro" })).rejects.toMatchObject({ status: 409 });
+  await expect(act(db, staff, "confirm-patient-diagnosis", { caseId, diagnosis: "tb_ro" })).rejects.toMatchObject({ status: 409 });
+  await act(db, staff, "update-screening", { screeningId, status: "positive_ro" });
+  expect(await db.prepare("SELECT diagnosis FROM care_cases WHERE id = ?").get(caseId)).toMatchObject({ diagnosis: "clinical" });
+  await expect(act(db, staff, "confirm-patient-diagnosis", { caseId, screeningId, diagnosis: "tb_so" })).rejects.toMatchObject({ status: 409 });
+  await act(db, resident, "submit-screening", { consent: true, answers });
+  const unrelatedScreening = Number((await db.prepare("SELECT MAX(id) AS id FROM screenings WHERE user_id = ?").get(resident.id))?.id);
+  await act(db, staff, "update-screening", { screeningId: unrelatedScreening, status: "positive_ro" });
+  await expect(act(db, staff, "confirm-patient-diagnosis", { caseId, screeningId: unrelatedScreening, diagnosis: "tb_ro" }))
+    .rejects.toMatchObject({ status: 409 });
+  await expect(act(db, resident, "confirm-patient-diagnosis", { caseId, screeningId, diagnosis: "tb_ro" })).rejects.toMatchObject({ status: 403 });
+  await act(db, staff, "confirm-patient-diagnosis", { caseId, screeningId, diagnosis: "tb_ro" });
+  expect(await schedule.get(caseId)).toEqual(beforeDiagnosis);
+  expect(await db.prepare("SELECT status,positive_subtype,converted_case_id FROM screenings WHERE id = ?").get(screeningId))
+    .toMatchObject({ status: "positive", positive_subtype: "tb_ro", converted_case_id: caseId });
+  await act(db, staff, "update-patient-profile", { caseId, hiv: false, diabetes: true });
+  await act(db, staff, "update-patient-profile", { caseId, dateOfBirth: null, diabetes: null });
+  expect(await db.prepare("SELECT diagnosis,date_of_birth,hiv,diabetes FROM care_cases WHERE id = ?").get(caseId))
+    .toMatchObject({ diagnosis: "tb_ro", date_of_birth: null, hiv: 0, diabetes: null });
+}));
+
+test("an older writer's negative result prevents enrollment from a stale subtype", () => fixture(async (db, staff, resident) => {
+  const answers = Object.fromEntries(questions.map(({ id }) => [id, false]));
+  await act(db, resident, "submit-screening", { consent: true, answers });
+  const screeningId = Number((await db.prepare("SELECT id FROM screenings WHERE user_id = ?").get(resident.id))?.id);
+  await act(db, staff, "update-screening", { screeningId, status: "positive_ro" });
+  await db.prepare("UPDATE screenings SET status = 'negative' WHERE id = ?").run(screeningId);
+  await expect(act(db, staff, "convert-screening", { screeningId })).rejects.toMatchObject({ status: 409 });
+  await expect(act(db, staff, "convert-screening", { screeningId, diagnosis: "clinical" })).rejects.toMatchObject({ status: 409 });
+  expect(await db.prepare("SELECT id FROM care_cases WHERE user_id = ?").get(resident.id)).toBeUndefined();
+}));
+
+test("resuming a paused OAT course requires verification of every elapsed unrecorded dose", () => fixture(async (db, staff, resident) => {
+  const today = localDay();
+  const first = offsetDays(today, -3);
+  const missed = [offsetDays(today, -2), offsetDays(today, -1)];
+  const code = "900018010";
+  await act(db, staff, "create-patient", { ...person, confirmed: true, diagnosis: "tb_so" });
+  const care = (await workspace(db, staff)).cases.find(({ person: owner }) => owner.nik === person.nik)!;
+  const { id: caseId, courseId } = care;
+  await expect(act(db, staff, "pause-treatment", { caseId, courseId })).rejects.toMatchObject({ status: 409 });
+  await act(db, staff, "configure-treatment", { caseId, code, startDate: today });
+  await act(db, resident, "activate-treatment", { caseId, kind: "patient", code });
+  await db.prepare("UPDATE treatment_courses SET first_dose_on = ?, end_date = NULL, status = 'active' WHERE id = ?").run(first, courseId);
+  await expect(act(db, staff, "pause-treatment", { caseId, courseId })).rejects.toMatchObject({ status: 409 });
+  await db.prepare("UPDATE treatment_courses SET first_dose_on = ?, start_date = ?, end_date = ?, status = 'active' WHERE id = ?")
+    .run(first, first, offsetDays(first, 179), courseId);
+  await db.prepare("INSERT INTO course_doses (course_id,date) VALUES (?,?)").run(courseId, first);
+  await act(db, staff, "create-appointment", { caseId, date: offsetDays(today, 1), time: "09:00" });
+  await expect(act(db, resident, "pause-treatment", { caseId, courseId })).rejects.toMatchObject({ status: 403 });
+  await act(db, staff, "pause-treatment", { caseId, courseId });
+  const atMorning = new Date(today + "T08:00:00+07:00");
+  const paused = await workspace(db, resident, atMorning);
+  expect(paused.cases.find(({ id }) => id === caseId)).toMatchObject({ status: "lost_to_follow_up", courseId, firstDoseDate: first });
+  expect(paused.reminders.filter((reminder) => reminder.caseId === caseId).map(({ kind }) => kind)).toEqual(["appointment"]);
+  await expect(act(db, resident, "log-dose", { caseId, courseId, date: today, taken: true })).rejects.toMatchObject({ status: 409 });
+  await act(db, staff, "record-followup", { caseId, courseId, date: missed[0], notes: "Dikonfirmasi.", outcome: "verified_taken" });
+  await expect(act(db, resident, "log-dose", { caseId, courseId, date: missed[0], taken: true })).rejects.toMatchObject({ status: 409 });
+  await expect(act(db, staff, "resume-treatment", { caseId, courseId })).rejects.toMatchObject({ status: 409 });
+  await act(db, staff, "record-followup", { caseId, courseId, date: missed[1], notes: "Dikonfirmasi.", outcome: "verified_taken" });
+  await act(db, staff, "resume-treatment", { caseId, courseId });
+  const resumed = (await workspace(db, resident)).cases.find(({ id }) => id === caseId);
+  expect(resumed).toMatchObject({ status: "restart", courseId, firstDoseDate: first });
+  expect(resumed?.allowedBackfillDates.toSorted()).toEqual(missed);
+  for (const date of missed) await act(db, resident, "log-dose", { caseId, courseId, date, taken: true });
+  expect((await workspace(db, resident)).cases.find(({ id }) => id === caseId))
+    .toMatchObject({ status: "active", courseId, firstDoseDate: first, overdueDates: [] });
+  await db.prepare("UPDATE treatment_courses SET status = 'completed', completed_on = ? WHERE id = ?").run(today, courseId);
+  await expect(act(db, staff, "pause-treatment", { caseId, courseId })).rejects.toMatchObject({ status: 409 });
 }));

@@ -1,13 +1,13 @@
 import type { Connection, Database } from "./database-driver";
 import { updatedAppointmentNotes } from "../appointment-notes";
-import { localDay, looksLikeDay, questions, villages } from "./calendar";
-import type { Person, User } from "./contracts";
+import { currentQuestionnaireVersion, localDay, looksLikeDay, questions, villages } from "./calendar";
+import type { PatientDiagnosis, Person, User } from "./contracts";
 import { passwordHash, SESSION_DURATION, sessionHash, sessionToken, verifyPassword } from "./credentials";
 import { demoEmail, demoEnabled } from "./database";
 import { personFields, workspace } from "./workspace";
 import {
   activateCourse, canManageTreatment, canTrackMedication, careRecord, configureCourse, deleteCase,
-  finishCourse, logDose, newCourse, pauseCourse, recordDoseVerification, restartCourse,
+  finishCourse, logDose, newCourse, pauseCourse, pauseTreatment, recordDoseVerification, restartCourse, resumeTreatment,
 } from "./care-actions";
 import { ActionError } from "./action-validation";
 
@@ -16,7 +16,8 @@ export { ActionError } from "./action-validation";
 type Payload = Record<string, unknown>;
 
 const roles = ["resident", "kader", "staff"] as const;
-const screeningStatuses = ["unexamined", "pending", "negative", "positive"] as const;
+const screeningStatuses = ["unexamined", "pending", "negative", "positive", "positive_so", "positive_ro"] as const;
+const diagnoses = ["clinical", "tb_so", "tb_ro"] as const;
 const assessments = ["pending", "negative", "positive"] as const;
 const appointmentStatuses = ["scheduled", "attended", "missed", "cancelled"] as const;
 const sideEffectStatuses = ["pending", "reviewed", "resolved"] as const;
@@ -65,6 +66,27 @@ function choice<const T extends string>(value: unknown, choices: readonly T[], l
 function day(value: unknown, label: string): string {
   if (typeof value !== "string" || !looksLikeDay(value)) throw new ActionError(`${label} tidak valid.`);
   return value;
+}
+
+function birthDate(value: unknown) {
+  const date = day(value, "Tanggal lahir");
+  if (date < "0001-01-01" || date > localDay()) throw new ActionError("Tanggal lahir tidak valid.");
+  return date;
+}
+
+function healthValue(value: unknown, label: string) {
+  if (value === null || value === undefined) return value;
+  if (typeof value !== "boolean") throw new ActionError(`${label} tidak valid.`);
+  return value ? 1 : 0;
+}
+
+function patientProfile(data: Payload) {
+  return {
+    dateOfBirth: data.dateOfBirth === undefined ? undefined
+      : data.dateOfBirth === null || data.dateOfBirth === "" ? null : birthDate(data.dateOfBirth),
+    hiv: healthValue(data.hiv, "Status HIV"),
+    diabetes: healthValue(data.diabetes, "Status diabetes"),
+  };
 }
 
 function clock(value: unknown): string {
@@ -160,8 +182,7 @@ async function authenticate(db: Connection, action: typeof authenticatingActions
     if (role && role !== "resident") throw new ActionError("Pendaftaran hanya tersedia untuk Warga.", 403);
     const password = passwordText(data.password, 8);
     const person = personDetails(data);
-    const dateOfBirth = day(data.dateOfBirth, "Tanggal lahir");
-    if (dateOfBirth < "0001-01-01" || dateOfBirth > localDay()) throw new ActionError("Tanggal lahir tidak valid.");
+    const dateOfBirth = birthDate(data.dateOfBirth);
     const weight = measurement(data.weight, "Berat badan", 1, 450);
     const height = measurement(data.height, "Tinggi badan", 30, 260);
 
@@ -224,10 +245,15 @@ async function residentAction(db: Database, action: string, data: Payload, user:
       const submittedDetails = data.details === undefined ? {} : object(data.details);
       const details: Record<string, string> = {};
       for (const { id } of questions) {
-        if (answers[id] === true) details[id] = inputText(submittedDetails[id], "Keterangan jawaban Ya", 1000);
+        const detail = submittedDetails[id];
+        if (!answers[id] || detail === undefined) continue;
+        if (typeof detail !== "string" || detail.trim().length > 1000) {
+          throw new ActionError("Keterangan jawaban Ya maksimal 1.000 karakter.");
+        }
+        if (detail.trim()) details[id] = detail.trim();
       }
-      await db.prepare("INSERT INTO screenings (user_id,answers,details,questionnaire_version,submitted_at) VALUES (?,?,?,2,?)")
-        .run(user.id, JSON.stringify(answers), JSON.stringify(details), new Date().toISOString());
+      await db.prepare("INSERT INTO screenings (user_id,answers,details,questionnaire_version,submitted_at) VALUES (?,?,?,?,?)")
+        .run(user.id, JSON.stringify(answers), JSON.stringify(details), currentQuestionnaireVersion, new Date().toISOString());
       return;
     }
     case "activate-treatment": {
@@ -281,7 +307,7 @@ async function residentAction(db: Database, action: string, data: Payload, user:
 
 async function existingPatient(db: Database, person: Pick<Person, "nik" | "villageId">) {
   return await db.prepare(`
-    SELECT id,user_id AS userId,phone,village_id AS villageId FROM care_cases
+    SELECT id,user_id AS userId,phone,village_id AS villageId,diagnosis FROM care_cases
     WHERE kind = 'patient' AND nik = ? AND archived_at IS NULL
     ORDER BY (village_id = ?) DESC, id DESC LIMIT 1
   `).get(person.nik, person.villageId);
@@ -293,21 +319,33 @@ async function matchingResident(db: Database, person: Pick<Person, "nik" | "phon
   `).get(person.nik, person.phone, person.villageId);
 }
 
-async function patientFor(db: Database, person: Person, userId: number | null) {
+async function patientFor(
+  db: Database, person: Person, userId: number | null, diagnosis: PatientDiagnosis, profile?: ReturnType<typeof patientProfile>,
+) {
   const current = await existingPatient(db, person);
   if (current) {
     if (current.villageId !== person.villageId || current.phone !== person.phone || (userId && current.userId && current.userId !== userId)) {
       throw new ActionError("Cocokkan identitas dengan rekam pasien yang sudah ada sebelum menghubungkan.", 409);
+    }
+    if (diagnosis !== "clinical" && (current.diagnosis === "tb_so" || current.diagnosis === "tb_ro") && current.diagnosis !== diagnosis) {
+      throw new ActionError("Diagnosis terkonfirmasi berbeda dari rekam pasien yang sudah ada.", 409);
     }
     if (userId && current.userId === null) {
       await db.prepare("UPDATE care_cases SET user_id = ?, email = ? WHERE id = ?").run(userId, person.email, Number(current.id));
     }
     return Number(current.id);
   }
+  const linkedUser = userId && profile?.dateOfBirth === undefined
+    ? await db.prepare("SELECT date_of_birth AS dateOfBirth FROM users WHERE id = ?").get(userId)
+    : undefined;
+  const dateOfBirth = profile?.dateOfBirth === undefined && typeof linkedUser?.dateOfBirth === "string"
+    ? linkedUser.dateOfBirth : profile?.dateOfBirth ?? null;
   const result = await db.prepare(`
-    INSERT INTO care_cases (user_id,kind,name,nik,gender,phone,address,village_id,email,assessment,created_at)
-    VALUES (?,'patient',?,?,?,?,?,?,?,'positive',?)
-  `).run(userId, person.name, person.nik, person.gender, person.phone, person.address, person.villageId, person.email, new Date().toISOString());
+    INSERT INTO care_cases (
+      user_id,kind,name,nik,gender,phone,address,village_id,email,assessment,diagnosis,date_of_birth,hiv,diabetes,created_at
+    ) VALUES (?,'patient',?,?,?,?,?,?,?,'positive',?,?,?,?,?)
+  `).run(userId, person.name, person.nik, person.gender, person.phone, person.address, person.villageId, person.email,
+    diagnosis, dateOfBirth, profile?.hiv ?? null, profile?.diabetes ?? null, new Date().toISOString());
   const caseId = Number(result.lastInsertRowid);
   await newCourse(db, caseId);
   return caseId;
@@ -341,6 +379,7 @@ async function contactRecord(db: Database, caseId: number) {
 async function caseCourse(db: Database, data: Payload, ownerId?: number) {
   const record = await careRecord(db, id(data.caseId));
   if (ownerId !== undefined && record.userId !== ownerId) throw new ActionError("Rekam perawatan tidak ditemukan.", 404);
+  checkCaseReference(data, record.id, record.createdAt);
   if (data.courseId !== undefined && id(data.courseId) !== record.courseId) {
     throw new ActionError("Perawatan telah berubah. Muat ulang halaman untuk melanjutkan.", 409);
   }
@@ -354,14 +393,25 @@ function checkCaseReference(data: Payload, caseId: number, createdAt: string) {
   }
 }
 
-type ScreeningRecord = Person & { userId: number; status: string; convertedCaseId: number | null };
+type ScreeningRecord = Person & {
+  userId: number;
+  status: "unexamined" | "pending" | "negative" | "positive";
+  positiveSubtype: "tb_so" | "tb_ro" | null;
+  convertedCaseId: number | null;
+};
 
 async function screeningRecord(db: Database, screeningId: number) {
   const record = await db.prepare(`
-    SELECT s.user_id AS userId,s.status,s.converted_case_id AS convertedCaseId,${personFields("u")}
+    SELECT s.user_id AS userId,s.status,s.positive_subtype AS positiveSubtype,s.converted_case_id AS convertedCaseId,${personFields("u")}
     FROM screenings s JOIN users u ON s.user_id = u.id WHERE s.id = ? AND s.archived_at IS NULL
   `).get(screeningId) as unknown as ScreeningRecord | undefined;
   if (!record) throw new ActionError("Skrining tidak ditemukan.", 404);
+  return record;
+}
+
+async function patientRecord(db: Database, caseId: number) {
+  const record = await careRecord(db, caseId);
+  if (record.kind !== "patient") throw new ActionError("Rekam pasien tidak ditemukan.", 404);
   return record;
 }
 
@@ -370,27 +420,70 @@ async function staffAction(db: Database, action: string, data: Payload, user: Us
     case "update-screening": {
       const screeningId = id(data.screeningId);
       const record = await screeningRecord(db, screeningId);
-      const status = choice(data.status, screeningStatuses, "Status skrining");
-      if (record.convertedCaseId && status !== "positive") {
+      const result = choice(data.status, screeningStatuses, "Status skrining");
+      const subtype = result === "positive_so" ? "tb_so" : result === "positive_ro" ? "tb_ro" : null;
+      const status = subtype ? "positive" : result;
+      if (result === "positive" && (record.status !== "positive" || record.positiveSubtype)) {
+        throw new ActionError("Pilih hasil Positif TB-SO atau Positif TB-RO.");
+      }
+      if (record.convertedCaseId && record.status === "positive" && status !== "positive") {
         throw new ActionError("Skrining ini sudah terhubung ke rekam pasien.", 409);
       }
-      await db.prepare("UPDATE screenings SET status = ?, notes = COALESCE(?, notes) WHERE id = ?").run(status, note(data.notes), screeningId);
+      await db.prepare("UPDATE screenings SET status = ?, positive_subtype = ?, notes = COALESCE(?, notes) WHERE id = ?")
+        .run(status, subtype, note(data.notes), screeningId);
       return;
     }
     case "convert-screening": {
       const screeningId = id(data.screeningId);
       const record = await screeningRecord(db, screeningId);
       if (record.convertedCaseId) return;
-      if (record.status !== "positive") throw new ActionError("Catat hasil pemeriksaan positif terlebih dahulu.", 409);
-      await db.prepare("UPDATE screenings SET converted_case_id = ? WHERE id = ?").run(await patientFor(db, record, record.userId), screeningId);
+      const clinical = (record.status === "unexamined" || record.status === "pending") && data.diagnosis === "clinical";
+      const diagnosis = record.status === "positive" ? record.positiveSubtype : clinical ? "clinical" : null;
+      if (!diagnosis) throw new ActionError("Konfirmasikan diagnosis klinis atau catat hasil Positif TB-SO atau Positif TB-RO.", 409);
+      const caseId = await patientFor(db, record, record.userId, diagnosis);
+      await db.prepare("UPDATE screenings SET converted_case_id = ? WHERE id = ?").run(caseId, screeningId);
       return;
     }
     case "create-patient": {
       if (data.confirmed !== true) throw new ActionError("Konfirmasikan hasil pemeriksaan pasien terlebih dahulu.");
+      const diagnosis = choice(data.diagnosis, diagnoses, "Diagnosis");
       const person = personDetails(data);
       if (await existingPatient(db, person)) throw new ActionError("Pasien sudah memiliki rekam perawatan.", 409);
       const account = await matchingResident(db, person);
-      await patientFor(db, { ...person, email: account ? String(account.email) : "" }, account ? Number(account.id) : null);
+      await patientFor(db, { ...person, email: account ? String(account.email) : "" }, account ? Number(account.id) : null, diagnosis, patientProfile(data));
+      return;
+    }
+    case "confirm-patient-diagnosis": {
+      const record = await patientRecord(db, id(data.caseId));
+      checkCaseReference(data, record.id, record.createdAt);
+      const diagnosis = choice(data.diagnosis, diagnoses, "Diagnosis");
+      if (data.screeningId !== undefined) {
+        const screening = await screeningRecord(db, id(data.screeningId));
+        if (screening.convertedCaseId !== record.id || screening.status !== "positive" || screening.positiveSubtype !== diagnosis) {
+          throw new ActionError("Pilih skrining terhubung dengan hasil konfirmasi yang sama.", 409);
+        }
+      } else if (record.diagnosis === "clinical" && diagnosis !== "clinical" && await db.prepare(
+        "SELECT 1 FROM screenings WHERE converted_case_id = ? AND archived_at IS NULL LIMIT 1",
+      ).get(record.id)) {
+        throw new ActionError("Catat hasil positif dan pilih skrining terhubung terlebih dahulu.", 409);
+      }
+      if (record.diagnosis === diagnosis) return;
+      if (record.diagnosis && record.diagnosis !== "clinical") {
+        throw new ActionError("Diagnosis pasien sudah dikonfirmasi.", 409);
+      }
+      await db.prepare("UPDATE care_cases SET diagnosis = ? WHERE id = ?").run(diagnosis, record.id);
+      return;
+    }
+    case "update-patient-profile": {
+      const record = await patientRecord(db, id(data.caseId));
+      checkCaseReference(data, record.id, record.createdAt);
+      const { dateOfBirth, hiv, diabetes } = patientProfile(data);
+      await db.prepare(`
+        UPDATE care_cases SET date_of_birth = CASE WHEN ? THEN ? ELSE date_of_birth END,
+          hiv = CASE WHEN ? THEN ? ELSE hiv END, diabetes = CASE WHEN ? THEN ? ELSE diabetes END
+        WHERE id = ?
+      `).run(Number(dateOfBirth !== undefined), dateOfBirth ?? null, Number(hiv !== undefined), hiv ?? null,
+        Number(diabetes !== undefined), diabetes ?? null, record.id);
       return;
     }
     case "create-contact": {
@@ -455,7 +548,8 @@ async function staffAction(db: Database, action: string, data: Payload, user: Us
       if (record.convertedCaseId) return;
       canManageTreatment(record);
       if (record.assessment !== "positive") throw new ActionError("Catat hasil pemeriksaan positif terlebih dahulu.", 409);
-      const patientId = await patientFor(db, record, record.userId);
+      const diagnosis = choice(data.diagnosis, diagnoses, "Diagnosis");
+      const patientId = await patientFor(db, record, record.userId, diagnosis);
       const now = new Date().toISOString();
       await db.prepare("UPDATE care_cases SET converted_case_id = ?, converted_at = COALESCE(converted_at, ?) WHERE id = ?")
         .run(patientId, now, record.id);
@@ -474,6 +568,14 @@ async function staffAction(db: Database, action: string, data: Payload, user: Us
       const record = await caseCourse(db, data);
       choice(data.status, ["completed"], "Status perawatan");
       await finishCourse(db, record, localDay(), note(data.notes));
+      return;
+    }
+    case "pause-treatment": {
+      await pauseTreatment(db, await caseCourse(db, data));
+      return;
+    }
+    case "resume-treatment": {
+      await resumeTreatment(db, await caseCourse(db, data), localDay());
       return;
     }
     case "restart-treatment": {

@@ -151,6 +151,17 @@ const migrations = [
       );
     `,
   },
+  {
+    version: 5,
+    sql: `
+      ALTER TABLE screenings ADD COLUMN positive_subtype TEXT CHECK(positive_subtype IN ('tb_so','tb_ro'));
+      ALTER TABLE care_cases ADD COLUMN diagnosis TEXT CHECK(diagnosis IN ('clinical','tb_so','tb_ro'));
+      ALTER TABLE care_cases ADD COLUMN date_of_birth TEXT;
+      ALTER TABLE care_cases ADD COLUMN hiv INTEGER CHECK(hiv IN (0,1));
+      ALTER TABLE care_cases ADD COLUMN diabetes INTEGER CHECK(diabetes IN (0,1));
+      ALTER TABLE treatment_courses ADD COLUMN loss_to_follow_up_at TEXT;
+    `,
+  },
 ];
 
 // Initialization runs all pending migrations and their version markers in one write transaction.
