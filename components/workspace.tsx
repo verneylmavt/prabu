@@ -6,7 +6,8 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Education } from "@/components/education";
 import { ResidentWorkspace } from "@/components/resident";
-import { Wordmark } from "@/components/site";
+import { HeaderGuideLink, Wordmark } from "@/components/site";
+import { ThemeControl } from "@/components/theme-control";
 import { StaffWorkspace } from "@/components/staff";
 import type { Workspace } from "@/lib/server/contracts";
 import { clearScreeningDraft, getScreeningDraft } from "@/lib/screening-draft";
@@ -160,6 +161,8 @@ export function WorkspaceShell() {
           {isResident && navigation}
           <div className="workspace-user">
             <span className="role-label">{roleName[user.role]}</span>
+            <HeaderGuideLink />
+            <ThemeControl />
             <button type="button" className="icon-button" aria-label="Muat ulang data" title="Muat ulang data" disabled={loading || leaving} onClick={refreshNow}>
               <RefreshCw size={18} aria-hidden="true" />
             </button>

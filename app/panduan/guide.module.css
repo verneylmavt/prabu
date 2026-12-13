@@ -1,0 +1,176 @@
+.guide {
+  padding-block: clamp(28px, 6vw, 72px);
+}
+
+.intro {
+  margin-block-end: 28px;
+}
+
+.intro h1 {
+  max-width: 24ch;
+  margin: 0;
+  color: var(--ink);
+  font-size: clamp(2rem, 4.2vw, 3.25rem);
+  line-height: 1.13;
+  text-wrap: balance;
+}
+
+.intro p {
+  max-width: 65ch;
+  margin-block: 12px 0;
+  color: var(--muted);
+  line-height: 1.65;
+}
+
+.layout {
+  display: grid;
+  align-items: start;
+  gap: 24px;
+}
+
+.contents,
+.chapter {
+  min-width: 0;
+  padding: clamp(16px, 3vw, 28px);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--ink);
+}
+
+.contents h2,
+.chapter h2,
+.chapter h3 {
+  margin: 0;
+  line-height: 1.25;
+}
+
+.contents h2 {
+  font-size: 1.1rem;
+}
+
+.contents ul {
+  display: grid;
+  gap: 4px;
+  padding: 0;
+  margin: 8px 0 0;
+  list-style: none;
+}
+
+.contents a {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding-inline: 12px;
+  border-radius: 8px;
+  color: var(--brand-strong);
+  font-weight: 700;
+}
+
+.contents a:hover {
+  background: var(--brand-soft);
+}
+
+.chapters {
+  display: grid;
+  min-width: 0;
+  gap: 20px;
+}
+
+.chapter {
+  scroll-margin-top: 16px;
+  overflow-wrap: anywhere;
+  line-height: 1.65;
+}
+
+.chapter h2 {
+  font-size: clamp(1.375rem, 2.3vw, 1.75rem);
+}
+
+.chapter h3 {
+  margin-top: 24px;
+  font-size: 1.1rem;
+}
+
+.chapter p,
+.chapter dl,
+.chapter ul,
+.chapter ol {
+  margin: 10px 0 0;
+}
+
+.chapter p,
+.chapter li,
+.chapter dd {
+  max-width: 75ch;
+}
+
+.chapter ul,
+.chapter ol {
+  padding-inline-start: 1.35em;
+}
+
+.chapter li + li {
+  margin-top: 8px;
+}
+
+.chapter a {
+  color: var(--brand-strong);
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+}
+
+.questions {
+  margin-top: 16px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.questions summary {
+  min-height: 44px;
+  padding-block: 9px;
+  cursor: pointer;
+  font-weight: 700;
+}
+
+.questions ol {
+  margin: 0 0 12px;
+}
+
+.statuses {
+  display: grid;
+  gap: 8px;
+}
+
+.statuses div {
+  padding-block: 8px;
+  border-bottom: 1px solid var(--line);
+}
+
+.statuses dt {
+  font-weight: 700;
+}
+
+.statuses dd {
+  margin: 2px 0 0;
+  color: var(--muted);
+}
+
+@media (max-width: 360px) {
+  .intro h1 {
+    font-size: 1.75rem;
+  }
+}
+
+@media (min-width: 800px) {
+  .layout {
+    grid-template-columns: minmax(12rem, 15rem) minmax(0, 56rem);
+    gap: 28px;
+  }
+
+  .contents {
+    position: sticky;
+    top: 16px;
+  }
+}

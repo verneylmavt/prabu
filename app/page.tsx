@@ -1,7 +1,7 @@
 import { BookOpenText, ArrowRight, ChevronRight, CircleHelp, MapPin, Wind, Pill, Stethoscope } from "lucide-react";
 import Link from "next/link";
 import { ServiceShortcuts } from "@/components/service-shortcuts";
-import { PublicFooter, PublicHeader } from "@/components/site";
+import { ClinicSummary, PublicFooter, PublicHeader } from "@/components/site";
 
 const guides = [
   { name: "Gejala TB", anchor: "gejala", icon: Stethoscope },
@@ -22,6 +22,7 @@ export default function Home() {
         <div className="home-columns">
           <div className="home-care">
             <ServiceShortcuts />
+            <ClinicSummary />
             <Link href="/kenali-tb" className="guide-feature">
               <div className="feature-text">
                 <h2>Kenali TB</h2>

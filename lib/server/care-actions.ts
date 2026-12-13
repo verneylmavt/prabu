@@ -1,6 +1,6 @@
 import { ActionError } from "./action-validation";
 import { looksLikeDay, offsetDays } from "./calendar";
-import type { Person, TreatmentStatus, User } from "./contracts";
+import type { PatientDiagnosis, Person, TreatmentStatus, User } from "./contracts";
 import type { Database } from "./database-driver";
 import { personFields } from "./workspace";
 
@@ -8,7 +8,8 @@ export type CareRecord = Person & {
   id: number;
   userId: number | null;
   kind: "patient" | "contact";
-  status: TreatmentStatus;
+  status: Exclude<TreatmentStatus, "lost_to_follow_up">;
+  diagnosis: PatientDiagnosis | null;
   assessment: string;
   code: string | null;
   sourceCaseId: number | null;
@@ -22,17 +23,18 @@ export type CareRecord = Person & {
   plannedEndDate: string | null;
   activatedOn: string | null;
   firstDoseOn: string | null;
+  lossToFollowUpAt: string | null;
 };
 
 type DoseOutcome = "verified_taken" | "confirmed_missed";
 
 export async function careRecord(db: Database, caseId: number): Promise<CareRecord> {
   const record = await db.prepare(`
-    SELECT c.id,c.user_id AS userId,c.kind,c.assessment,c.code,c.source_case_id AS sourceCaseId,
+    SELECT c.id,c.user_id AS userId,c.kind,c.diagnosis,c.assessment,c.code,c.source_case_id AS sourceCaseId,
       c.converted_case_id AS convertedCaseId,c.converted_at AS convertedAt,c.created_at AS createdAt,${personFields("c")},
       COALESCE(t.status,c.status) AS status,t.id AS courseId,t.start_date AS startDate,t.end_date AS endDate,
       t.planned_start_date AS plannedStartDate,t.planned_end_date AS plannedEndDate,
-      t.activated_on AS activatedOn,t.first_dose_on AS firstDoseOn
+      t.activated_on AS activatedOn,t.first_dose_on AS firstDoseOn,t.loss_to_follow_up_at AS lossToFollowUpAt
     FROM care_cases c LEFT JOIN treatment_courses t ON t.case_id = c.id AND t.closed_at IS NULL
     WHERE c.id = ? AND c.archived_at IS NULL
   `).get(caseId) as unknown as CareRecord | undefined;
@@ -123,6 +125,18 @@ async function allDosesLogged(db: Database, courseId: number, startDate: string,
   return Number(row?.count) === expected;
 }
 
+async function allDueDosesAccountedFor(db: Database, courseId: number, startDate: string, endDate: string) {
+  if (endDate < startDate) return true;
+  const row = await db.prepare(`
+    SELECT COUNT(*) AS count FROM (
+      SELECT date FROM course_doses WHERE course_id = ? AND date BETWEEN ? AND ?
+      UNION
+      SELECT date FROM dose_verifications WHERE course_id = ? AND outcome = 'verified_taken' AND date BETWEEN ? AND ?
+    )
+  `).get(courseId, startDate, endDate, courseId, startDate, endDate);
+  return Number(row?.count) === (Date.parse(endDate) - Date.parse(startDate)) / 86_400_000 + 1;
+}
+
 async function refreshRunningCourse(db: Database, caseId: number, courseId: number, firstDate: string, endDate: string, today: string) {
   const priorDay = offsetDays(today, -1);
   const dueThrough = priorDay < endDate ? priorDay : endDate;
@@ -139,6 +153,32 @@ export async function pauseCourse(db: Database, record: CareRecord, today: strin
   }
 }
 
+export async function pauseTreatment(db: Database, record: CareRecord) {
+  if (record.kind !== "patient" || !record.courseId || !record.firstDoseOn || !record.endDate || record.status === "completed") {
+    throw new ActionError("Hanya pengobatan pasien yang sudah berjalan dapat ditandai Loss to follow up.", 409);
+  }
+  if (!record.lossToFollowUpAt) {
+    await db.prepare("UPDATE treatment_courses SET loss_to_follow_up_at = ? WHERE id = ?")
+      .run(new Date().toISOString(), record.courseId);
+  }
+}
+
+export async function resumeTreatment(db: Database, record: CareRecord, today: string) {
+  const { courseId, firstDoseOn, endDate } = record;
+  if (record.kind !== "patient" || !courseId || !firstDoseOn || !endDate || !record.lossToFollowUpAt || record.status === "completed") {
+    throw new ActionError("Pengobatan pasien ini tidak berstatus Loss to follow up.", 409);
+  }
+  if (await hasConfirmedMiss(db, courseId)) {
+    throw new ActionError("Pengobatan baru diperlukan karena ada dosis yang dikonfirmasi terlewat.", 409);
+  }
+  const dueThrough = today <= endDate ? offsetDays(today, -1) : endDate;
+  if (!await allDueDosesAccountedFor(db, courseId, firstDoseOn, dueThrough)) {
+    throw new ActionError("Verifikasi semua dosis yang belum tercatat sebelum melanjutkan pengobatan.", 409);
+  }
+  await db.prepare("UPDATE treatment_courses SET loss_to_follow_up_at = NULL WHERE id = ?").run(courseId);
+  await refreshRunningCourse(db, record.id, courseId, firstDoseOn, endDate, today);
+}
+
 async function hasCourseActivity(db: Database, courseId: number) {
   return Boolean(await db.prepare(`
     SELECT 1 FROM course_doses WHERE course_id = ?
@@ -152,6 +192,7 @@ async function hasCourseActivity(db: Database, courseId: number) {
 
 export async function logDose(db: Database, record: CareRecord, date: string, taken: boolean, today: string) {
   canTrackMedication(record);
+  if (record.lossToFollowUpAt) throw new ActionError("Hubungi Puskesmas untuk melanjutkan dan mencatat dosis.", 409);
   const { id: caseId, courseId, startDate, endDate, firstDoseOn } = record;
   if (!courseId || !record.activatedOn || !startDate || !endDate || record.status === "completed") {
     throw new ActionError("Kalender obat belum aktif atau perawatan sudah selesai.", 409);
@@ -228,6 +269,7 @@ export async function recordDoseVerification(
 export async function finishCourse(db: Database, record: CareRecord, today: string, notes: string | null) {
   canTrackMedication(record);
   if (record.status === "completed") return;
+  if (record.lossToFollowUpAt) throw new ActionError("Lanjutkan pengobatan sebelum menandai perawatan Tuntas.", 409);
   const { courseId, firstDoseOn, endDate } = record;
   if (!courseId || !firstDoseOn || !endDate || today < endDate || await hasConfirmedMiss(db, courseId)
       || !await allDosesLogged(db, courseId, firstDoseOn, endDate)) {

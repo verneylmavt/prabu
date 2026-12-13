@@ -58,7 +58,7 @@ test("only the resident can upload an eligible day's MP4, and playback stays pri
       email: `video-${randomUUID()}@example.test`, password: "Pengujian-PRABU-2026!",
     };
     await act(resident, "register", { ...person, role: "resident" });
-    const { cases } = await act(staff, "create-patient", { ...person, confirmed: true });
+    const { cases } = await act(staff, "create-patient", { ...person, confirmed: true, diagnosis: "tb_so" });
     caseId = cases.find((record) => record.person.nik === person.nik)?.id;
     if (!caseId) throw new Error("Missing synthetic patient case");
     const code = String(randomInt(31_000_000_000, 39_000_000_000));

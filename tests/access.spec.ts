@@ -143,7 +143,7 @@ test("retrying a failed workspace load keeps the guest screening draft", async (
   await retry.click();
   await workspaceLoaded;
   await page.getByRole("button", { name: "Coba dengan akun contoh" }).click();
-  await expect(page.getByText("Pertanyaan 2 dari 9", { exact: true })).toBeVisible();
+  await expect(page.getByText("Pertanyaan 2 dari 16", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Kembali", exact: true }).click();
   await expect(page.getByRole("radio", { name: "Ya", exact: true })).toBeChecked();
   await expect(page.getByRole("textbox")).toHaveValue(detail);

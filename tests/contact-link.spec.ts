@@ -43,7 +43,7 @@ async function convertedContact(db: Connection, staff: User, identity = person) 
   const contact = (await workspace(db, staff)).cases.find((record) => record.kind === "contact" && record.person.nik === identity.nik);
   if (!contact) throw new Error("Missing contact fixture");
   await act(db, staff, "update-contact", { caseId: contact.id, assessment: "positive" });
-  await act(db, staff, "convert-contact", { caseId: contact.id });
+  await act(db, staff, "convert-contact", { caseId: contact.id, diagnosis: "tb_so" });
   const patientId = (await workspace(db, staff)).cases.find((record) => record.id === contact.id)?.convertedCaseId;
   if (!patientId) throw new Error("Missing converted patient fixture");
   return { contactId: contact.id, patientId };
@@ -100,7 +100,7 @@ test("staff can repair the patient link for a legacy contact already linked to W
 test("linking contact history after patient deletion does not claim a replacement patient", () => fixture(async (db, staff) => {
   const { contactId, patientId } = await convertedContact(db, staff);
   await act(db, staff, "delete-case", { caseId: patientId });
-  await act(db, staff, "create-patient", { ...person, confirmed: true });
+  await act(db, staff, "create-patient", { ...person, confirmed: true, diagnosis: "tb_so" });
   const resident = await register(db);
   await act(db, staff, "link-contact", { caseId: contactId });
 

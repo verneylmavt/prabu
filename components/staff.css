@@ -782,7 +782,7 @@ button.staff-stat {
   max-width: 100%;
   aspect-ratio: 16 / 9;
   border-radius: 8px;
-  background: #181818;
+  background: var(--media-background);
 }
 
 .staff-course-history > :not(summary) {

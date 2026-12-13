@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useState, type FormEvent, type ReactNode } from "react";
 import {
   ArrowRight,
   Bell,
@@ -23,6 +23,7 @@ import type {
   CareCase,
   CourseHistory,
   MedicationVideo,
+  PatientDiagnosis,
   Reminder,
   Screening,
   SideEffectReport,
@@ -50,10 +51,12 @@ interface ResidentProps {
 }
 
 const screeningLabels: Record<Screening["status"], string> = {
-  unexamined: "Menunggu",
+  unexamined: "Terduga TB",
   pending: "Menunggu hasil",
-  negative: "Hasil negatif",
-  positive: "Hasil positif",
+  negative: "Negatif",
+  positive: "Positif · Belum diklasifikasikan",
+  positive_so: "Positif TB-SO",
+  positive_ro: "Positif TB-RO",
 };
 
 const treatmentLabels: Record<CareCase["status"], string> = {
@@ -61,6 +64,13 @@ const treatmentLabels: Record<CareCase["status"], string> = {
   active: "On treatment",
   completed: "Tuntas",
   restart: "Mengulang",
+  lost_to_follow_up: "Loss to follow up",
+};
+
+const diagnosisLabels: Record<PatientDiagnosis, string> = {
+  clinical: "Terdiagnosis klinis",
+  tb_so: "TB-SO",
+  tb_ro: "TB-RO",
 };
 
 const assessmentLabels: Record<CareCase["assessment"], string> = {
@@ -116,7 +126,7 @@ function needsClinicFollowup(care: CareCase) {
 }
 
 function treatmentTone(status: CareCase["status"]) {
-  if (status === "restart") return "attn";
+  if (status === "restart" || status === "lost_to_follow_up") return "attn";
   return status === "active" || status === "completed" ? "good" : "";
 }
 
@@ -150,7 +160,7 @@ function ScreeningHistory({ screenings }: { screenings: Screening[] }) {
                   <h3>Skrining mandiri</h3>
                   <p>{formatSubmitted(entry.submittedAt)}</p>
                 </div>
-                <Status tone={entry.status === "negative" ? "good" : entry.status === "positive" ? "attn" : ""}>
+                <Status tone={entry.status === "negative" ? "good" : entry.status.startsWith("positive") ? "attn" : ""}>
                   {screeningLabels[entry.status]}
                 </Status>
               </div>
@@ -163,7 +173,7 @@ function ScreeningHistory({ screenings }: { screenings: Screening[] }) {
                       <dt>{text}</dt>
                       <dd>
                         {typeof entry.answers[id] === "boolean" ? entry.answers[id] ? "Ya" : "Tidak" : "Tidak tercatat"}
-                        {entry.answers[id] && entry.details[id] && <p>{entry.details[id]}</p>}
+                        {entry.answers[id] && entry.details[id]?.trim() && <p>{entry.details[id]}</p>}
                       </dd>
                     </div>
                   ))}
@@ -189,9 +199,7 @@ export function ScreeningForm({ workspace, submitAction, guestContinue, draftAns
   const { questions } = workspace;
   const [step, setStep] = useState(() => {
     if (!draftAnswers) return 0;
-    const { answers, details } = draftAnswers;
-    const incomplete = questions.findIndex(({ id }) =>
-      typeof answers[id] !== "boolean" || (answers[id] && !details[id]?.trim()));
+    const incomplete = questions.findIndex(({ id }) => typeof draftAnswers.answers[id] !== "boolean");
     return incomplete < 0 ? questions.length : incomplete;
   });
   const [answers, setAnswers] = useState<Record<string, boolean>>(() => draftAnswers?.answers ?? {});
@@ -202,7 +210,6 @@ export function ScreeningForm({ workspace, submitAction, guestContinue, draftAns
   const [error, setError] = useState(false);
   const [sent, setSent] = useState(false);
   const [showRequired, setShowRequired] = useState(false);
-  const detailField = useRef<HTMLTextAreaElement>(null);
   const question = questions[step];
 
   function currentDraft(): ScreeningDraft {
@@ -210,7 +217,8 @@ export function ScreeningForm({ workspace, submitAction, guestContinue, draftAns
     const currentDetails: ScreeningDraft["details"] = {};
     for (const { id } of questions) {
       if (typeof answers[id] === "boolean") currentAnswers[id] = answers[id];
-      if (answers[id] && details[id]) currentDetails[id] = details[id];
+      const detail = details[id]?.trim();
+      if (answers[id] && detail) currentDetails[id] = detail;
     }
     return { answers: currentAnswers, details: currentDetails };
   }
@@ -218,10 +226,8 @@ export function ScreeningForm({ workspace, submitAction, guestContinue, draftAns
   async function advance(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (question) {
-      const answer = answers[question.id];
-      if (typeof answer !== "boolean" || (answer && !details[question.id]?.trim())) {
+      if (typeof answers[question.id] !== "boolean") {
         setShowRequired(true);
-        if (answer) detailField.current?.focus();
         return;
       }
       setShowRequired(false);
@@ -303,28 +309,20 @@ export function ScreeningForm({ workspace, submitAction, guestContinue, draftAns
             </label>
           ))}
           {answers[question.id] && (
-            <div className="resident-screening-detail">
-              <label className="resident-control">
-                <span id={"screening-detail-" + question.id}>Keterangan</span>
-                <textarea
-                  ref={detailField}
-                  name={question.id + "-detail"}
-                  value={details[question.id] ?? ""}
-                  aria-required="true"
-                  aria-invalid={showRequired || undefined}
-                  aria-labelledby={"screening-detail-" + question.id + " screening-" + question.id}
-                  aria-describedby={showRequired ? "screening-required" : undefined}
-                  rows={3}
-                  maxLength={1000}
-                  onChange={(event) => {
-                    const value = event.target.value;
-                    setDetails((previous) => ({ ...previous, [question.id]: value }));
-                    if (value.trim()) setShowRequired(false);
-                  }}
-                />
-              </label>
-              {showRequired && <p className="resident-invalid" id="screening-required" role="alert">Isi keterangan untuk jawaban Ya.</p>}
-            </div>
+            <label className="resident-control">
+              <span id={"screening-detail-" + question.id}>Keterangan <span className="resident-caption">(opsional)</span></span>
+              <textarea
+                name={question.id + "-detail"}
+                value={details[question.id] ?? ""}
+                aria-labelledby={"screening-detail-" + question.id + " screening-" + question.id}
+                rows={3}
+                maxLength={1000}
+                onChange={(event) => {
+                  const value = event.target.value;
+                  setDetails((previous) => ({ ...previous, [question.id]: value }));
+                }}
+              />
+            </label>
           )}
           {showRequired && typeof answers[question.id] !== "boolean" && (
             <p className="resident-invalid" id="screening-required" role="alert">Pilih Ya atau Tidak untuk melanjutkan.</p>
@@ -431,7 +429,7 @@ function currentCourse(care: CareCase) {
 }
 
 function canRecordToday(care: CareCase, today: string) {
-  return currentCourse(care) && Boolean(care.startDate && today >= care.startDate) &&
+  return care.status !== "lost_to_follow_up" && currentCourse(care) && Boolean(care.startDate && today >= care.startDate) &&
     (!care.firstDoseDate || !care.endDate || today <= care.endDate);
 }
 
@@ -695,12 +693,13 @@ export function DoseCalendar({ care, today, history, submitAction, refreshWorksp
   const recorded = new Set(course.doses.filter((dose) => dose.taken).map((dose) => dose.date));
   const missed = new Set(course.missedDates);
   const overdue = new Set(history ? [] : care.overdueDates);
-  const unlocked = new Set(history ? [] : care.allowedBackfillDates);
+  const dosePaused = course.status === "lost_to_follow_up";
+  const unlocked = new Set(history || dosePaused ? [] : care.allowedBackfillDates);
   const videoByDate = new Map(course.videos.map((video) => [video.date, video]));
   const firstDay = course.firstDoseDate ?? course.startDate;
   const canRead = (date: string) => recorded.has(date) || missed.has(date) || videoByDate.has(date) || unlocked.has(date) ||
     Boolean(firstDay && date >= firstDay && date <= today && (!lastScheduledDay || date <= lastScheduledDay) && (!lastDay || date <= lastDay));
-  const writable = Boolean(submitAction) && !history && currentCourse(care);
+  const writable = Boolean(submitAction) && !history && !dosePaused && currentCourse(care);
   const taken = recorded.has(selected);
   const canBackfill = writable && !taken && selected < today && unlocked.has(selected);
   const canEditSelected = writable && ((selected === today && canRecordToday(care, today)) || canBackfill);
@@ -745,6 +744,9 @@ export function DoseCalendar({ care, today, history, submitAction, refreshWorksp
           <ChevronRight size={19} aria-hidden="true" />
         </button>
       </div>
+      {dosePaused && !history && submitAction && (
+        <p className="resident-alert">Petugas Puskesmas menjeda pencatatan dosis. Jadwal kontrol tetap bisa dilihat.</p>
+      )}
       <div className="resident-calendar-scroller"><div className="resident-calendar">
         {weekdays.map((weekday) => <span className="resident-weekday" key={weekday} aria-hidden="true">{weekday}</span>)}
         {Array.from({ length: leading }, (_, index) => <span key={"gap-" + index} aria-hidden="true" />)}
@@ -927,6 +929,7 @@ function ActiveCare({
     .sort((a, b) => a.date.localeCompare(b.date) || a.time.localeCompare(b.time));
   const canReport = !history && currentCourse(care) && Boolean(care.firstDoseDate);
   const readOnly = Boolean(history) || care.converted || care.status === "completed";
+  const dosePaused = !history && care.status === "lost_to_follow_up";
   const statusLabel = history ? treatmentLabels[history.status] : treatmentStatus(care);
   const firstDay = course.firstDoseDate ?? course.startDate;
   const finishDate = (!history ? care.completedDate : null) ?? course.endDate;
@@ -943,16 +946,17 @@ function ActiveCare({
             <Status tone={treatmentTone(course.status)}>{statusLabel}</Status>
           </div>
           {(history || care.converted) && <p>Periode ini dapat dilihat di riwayat.</p>}
-          {!readOnly && care.readyToComplete && <p className="resident-ready">Semua dosis tercatat. Menunggu konfirmasi petugas Puskesmas.</p>}
-          {!readOnly && pendingCount > 0 && (
+          {!readOnly && !dosePaused && care.readyToComplete && <p className="resident-ready">Semua dosis tercatat. Menunggu konfirmasi petugas Puskesmas.</p>}
+          {!readOnly && !dosePaused && pendingCount > 0 && (
             <p className="resident-alert">
               {pendingCount} dosis belum tercatat. Anda dapat tetap mencatat dosis hari ini. Petugas akan memverifikasi dosis sebelumnya.
             </p>
           )}
-          {!readOnly && care.missedDates.length > 0 && (
+          {!readOnly && !dosePaused && care.missedDates.length > 0 && (
             <p className="resident-alert">Petugas mengonfirmasi dosis terlewat. Status tetap Mengulang sampai petugas memulai periode baru.</p>
           )}
           <dl className="resident-care-dates">
+            {!history && care.kind === "patient" && <div><dt>Diagnosis</dt><dd>{care.diagnosis ? diagnosisLabels[care.diagnosis] : "Belum diklasifikasikan"}</dd></div>}
             <div><dt>{course.firstDoseDate ? "Dosis pertama" : "Jadwal mulai"}</dt><dd>{firstDay ? formatDate(firstDay) : "Belum ditetapkan"}</dd></div>
             <div><dt>{!history && care.completedDate ? "Tuntas" : "Dosis terakhir terjadwal"}</dt><dd>{finishDate ? formatDate(finishDate) : "Belum ditetapkan"}</dd></div>
             {history?.closedAt && <div><dt>Periode ditutup</dt><dd>{formatDate(localDay(new Date(history.closedAt)))}</dd></div>}
@@ -1045,7 +1049,10 @@ function Treatment({
       {kind === "contact" && <ContactStatus cases={cases} />}
       {awaitingActivation && (
         <section className="resident-panel" aria-label="Status pemantauan">
-          <div className="resident-section-head"><h2>Terapi OAT</h2><Status>{treatmentStatus(awaitingActivation)}</Status></div>
+          <div className="resident-section-head"><h2>Terapi OAT</h2><Status tone={treatmentTone(awaitingActivation.status)}>{treatmentStatus(awaitingActivation)}</Status></div>
+          <dl className="resident-care-dates">
+            <div><dt>Diagnosis</dt><dd>{awaitingActivation.diagnosis ? diagnosisLabels[awaitingActivation.diagnosis] : "Belum diklasifikasikan"}</dd></div>
+          </dl>
         </section>
       )}
       {selected || unactivatedFollowup ? (

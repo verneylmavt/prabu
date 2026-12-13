@@ -10,7 +10,8 @@ export function upcomingCareReminders(cases: ReminderCase[], appointments: Appoi
   const reminders: Omit<Reminder, "read">[] = [];
 
   for (const record of cases) {
-    if (record.converted || record.status === "completed" || (record.kind === "contact" && record.assessment === "positive")) continue;
+    if (record.converted || record.status === "completed" || record.status === "lost_to_follow_up"
+      || (record.kind === "contact" && record.assessment === "positive")) continue;
     if (morningReminderAvailable && record.activated && record.startDate && record.endDate
       && record.startDate <= today && today <= record.endDate && !record.doses.some((dose) => dose.date === today)) {
       reminders.push({
