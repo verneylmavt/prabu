@@ -20,7 +20,7 @@ async function mutate(request: APIRequestContext, data: Record<string, unknown>)
   return result.data as Workspace;
 }
 
-test("staff sees the follow-up queue first and a labeled navigation rail on desktop", async ({ page }) => {
+test("staff sees the follow-up queue first and labeled navigation across the desktop header", async ({ page }) => {
   await signIn(page, "Petugas");
   const queue = page.getByRole("region", { name: "Perlu ditindaklanjuti" });
   await expect(queue.getByRole("button", { name: /Tri Mulyani.*Terduga TB/ })).toHaveCount(1);
@@ -37,7 +37,8 @@ test("staff sees the follow-up queue first and a labeled navigation rail on desk
     if (!queueBox || !activityBox || !navBox || !totalsBox) throw new Error("Missing staff dashboard section");
     expect(queueBox.y).toBeLessThan(totalsBox.y);
     if (width === 1280) {
-      expect(navBox.x + navBox.width).toBeLessThan(queueBox.x);
+      expect(navBox.y + navBox.height).toBeLessThan(queueBox.y);
+      await expect(page.getByRole("banner").getByRole("navigation", { name: "Ruang layanan" })).toBeVisible();
       expect(queueBox.width).toBeGreaterThan(activityBox.width);
       expect(queueBox.x + queueBox.width).toBeLessThan(activityBox.x);
     } else {
@@ -50,6 +51,46 @@ test("staff sees the follow-up queue first and a labeled navigation rail on desk
   await page.keyboard.press("Enter");
   await expect(patients).toHaveAttribute("aria-current", "page");
   await expect(page.getByRole("heading", { name: "Pasien TB", exact: true })).toBeVisible();
+});
+
+test("Kader can switch between answers and read-only results beside the village list", { tag: "@cross-browser" }, async ({ page }) => {
+  await page.setViewportSize({ width: 936, height: 850 });
+  await signIn(page, "Kader");
+  await page.getByRole("link", { name: "Skrining", exact: true }).click();
+  const list = page.getByRole("region", { name: "Daftar rekam" });
+  const row = list.getByRole("button", { name: /^Tri Mulyani/ });
+  await row.click();
+
+  const answers = page.getByRole("tab", { name: "Jawaban", exact: true });
+  const results = page.getByRole("tab", { name: "Hasil pemeriksaan", exact: true });
+  const resultsHeading = page.getByRole("heading", { name: "Hasil pemeriksaan", exact: true });
+  await expect(row).toBeVisible();
+  await expect(answers).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("heading", { name: "Jawaban skrining", exact: true })).toBeVisible();
+  await expect(resultsHeading).toBeHidden();
+  await answers.focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(results).toBeFocused();
+  await expect(resultsHeading).toBeVisible();
+  await expect(page.getByRole("button", { name: "Simpan hasil", exact: true })).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Perluas detail", exact: true }).click();
+  await expect(list).toBeHidden();
+  await expect(page.getByRole("heading", { name: "Jawaban skrining", exact: true })).toBeVisible();
+  await expect(resultsHeading).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(list).toBeVisible();
+  await expect(results).toHaveAttribute("aria-selected", "true");
+
+  const recordHeading = page.getByRole("heading", { name: "Tri Mulyani", exact: true });
+  for (const width of [1280, 390]) {
+    await results.focus();
+    await page.setViewportSize({ width, height: 850 });
+    await expect(results).toBeHidden();
+    await expect(recordHeading).toBeFocused();
+    await page.setViewportSize({ width: 936, height: 850 });
+    await expect(results).toHaveAttribute("aria-selected", "true");
+  }
 });
 
 test("kader sees only the assigned village, read-only screening, and side-effect status", { tag: "@cross-browser" }, async ({ page, request }) => {

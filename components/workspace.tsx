@@ -177,21 +177,22 @@ export function WorkspaceShell() {
       <header className="workspace-header">
         <div className="site-width workspace-header-inner">
           <Wordmark workspace onNavigate={(event) => guardTab(event, "overview")} />
-          {isResident && navigation}
+          <span className="role-label">{roleName[user.role]}</span>
+          {navigation}
           <div className="workspace-user">
-            <span className="role-label">{roleName[user.role]}</span>
-            <InAppGuide />
-            <ThemeControl />
+            <InAppGuide compact />
+            <ThemeControl showLabel={isResident} />
             <button type="button" className="icon-button" aria-label="Muat ulang data" title="Muat ulang data" disabled={loading || leaving} onClick={refreshNow}>
               <RefreshCw size={18} aria-hidden="true" />
+              <span>Muat ulang</span>
             </button>
             <button type="button" className="icon-button" disabled={leaving} aria-label="Keluar" title="Keluar" onClick={requestLogout}>
               <LogOut size={19} aria-hidden="true" />
+              <span>Keluar</span>
             </button>
           </div>
         </div>
       </header>
-      {!isResident && navigation}
       <main className="site-width workspace-main" aria-busy={loading}>
         {error && <p role="alert" className="form-message error workspace-error">{error}</p>}
         {isResident

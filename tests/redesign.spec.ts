@@ -84,6 +84,19 @@ test("Warga can record today's dose while keeping today's visit visible", { tag:
   await expect(visitTime).toBeVisible();
   await expect(visitLocation).toBeVisible();
 
+  await page.route("**/api/workspace", async (route) => {
+    if (route.request().method() === "POST" && route.request().postDataJSON().action === "log-dose") {
+      await route.fulfill({ status: 503, json: { error: "Gagal menyimpan dosis. Coba lagi." } });
+    } else {
+      await route.continue();
+    }
+  });
+  await recordDose.click();
+  await expect(dose.getByRole("alert")).toHaveText("Gagal menyimpan dosis. Coba lagi.");
+  await expect(recorded).toHaveCount(0);
+  await expect(dose.locator('button[aria-current="date"]')).toHaveAttribute("data-state", "scheduled");
+  await page.unroute("**/api/workspace");
+
   await recordDose.click();
   await expect(recorded).toBeVisible();
   await expect(visitTime).toBeVisible();
@@ -195,6 +208,13 @@ test("Petugas can expand a record and preserve filtered list context while handl
   await expect(firstRow).toHaveAttribute("aria-current", "true");
   await expect(search).toHaveValue(query);
   await expect(secondRow).toBeVisible();
+  await expect.poll(async () => {
+    const [listBox, answersBox, resultsBox] = await Promise.all([
+      list.boundingBox(), detail.locator(".staff-review-primary").boundingBox(), detail.locator(".staff-review-results").boundingBox(),
+    ]);
+    return Boolean(listBox && answersBox && resultsBox && listBox.x + listBox.width <= answersBox.x &&
+      answersBox.x + answersBox.width <= resultsBox.x && Math.abs(answersBox.y - resultsBox.y) < 2);
+  }, { message: "The list, screening answers, and examination results occupy separate desktop columns" }).toBeTruthy();
   await expand.click();
   await expect(search).toBeHidden();
   await page.getByRole("button", { name: "Tampilkan daftar", exact: true }).click();

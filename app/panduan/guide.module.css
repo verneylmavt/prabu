@@ -4,36 +4,41 @@
 }
 
 .intro {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
   margin-block-end: clamp(20px, 4vw, 34px);
   padding: clamp(20px, 4vw, 42px);
-  border: 1px solid var(--line);
-  border-radius: clamp(16px, 3vw, 24px);
-  background: var(--hero-paper);
-  color: var(--hero-ink);
+  border-radius: clamp(22px, 3vw, 32px);
+  background: linear-gradient(125deg, var(--hero-paper), var(--brand-soft));
 }
 
 .introIcon {
-  display: grid;
-  width: 48px;
-  height: 48px;
-  margin-bottom: 16px;
-  place-items: center;
-  border-radius: 14px;
-  background: var(--surface);
-  color: var(--brand-strong);
+  display: block;
+  width: clamp(86px, 16vw, 174px);
+  height: auto;
+  transform: rotate(-9deg);
+  filter: drop-shadow(0 12px 12px var(--float-shadow));
+}
+
+@media (max-width: 540px) {
+  .intro { flex-direction: column-reverse; align-items: flex-start; gap: 4px; }
+  .introIcon { width: 76px; margin: -10px 0 -4px -6px; }
 }
 
 .intro h1 {
   margin: 0;
   font-size: clamp(1.9rem, 4.5vw, 3.5rem);
-  font-weight: 760;
-  letter-spacing: -.055em;
+  font-weight: 855;
+  letter-spacing: -.04em;
   line-height: 1.08;
   text-wrap: balance;
 }
 
 .intro p,
 .panelIntro {
+  color: var(--muted);
   max-width: 61ch;
   margin-block: 12px 0;
   line-height: 1.65;
@@ -53,6 +58,7 @@
 
 .contents,
 .chapter {
+  box-shadow: 0 8px 20px var(--blue-shadow);
   min-width: 0;
   padding: clamp(16px, 3vw, 26px);
   border: 1px solid var(--line);
@@ -92,7 +98,7 @@
   border-radius: 10px;
   color: var(--brand-strong);
   background: var(--paper);
-  font-size: .89rem;
+  font-size: .96rem;
   font-weight: 700;
 }
 
@@ -114,7 +120,7 @@
 .chapter {
   scroll-margin-top: 16px;
   overflow-wrap: anywhere;
-  font-size: .94rem;
+  font-size: 1rem;
   line-height: 1.62;
 }
 

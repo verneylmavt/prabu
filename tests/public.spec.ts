@@ -36,7 +36,8 @@ test("the public services fit in the first viewport at all four widths", { tag: 
   }
   await page.getByRole("link", { name: "Obat", exact: true }).click();
   await expect(page).toHaveURL(/masuk\?tujuan=treatment$/);
-  await expect(page.getByRole("heading", { name: "Masuk ke PRABU TB" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Masuk sebagai Warga" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Ganti peran" })).toHaveAttribute("href", "/masuk?mode=pilih&tujuan=treatment");
   expect(errors).toEqual([]);
 });
 

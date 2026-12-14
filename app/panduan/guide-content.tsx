@@ -1,8 +1,9 @@
 import {
-  ArrowDownRight, ArrowLeft, BookOpenText, ChevronDown, FlaskConical, HandHeart, House, LogOut,
+  ArrowDownRight, ArrowLeft, ChevronDown, FlaskConical, HandHeart, House, LogOut,
   MapPin, Moon, Phone, RefreshCw, SlidersHorizontal, Stethoscope, Sun, UserRound,
 } from "lucide-react";
 import Link from "next/link";
+import Image from "next/image";
 import { questions } from "@/lib/server/calendar";
 import { medicationVideoEnabled } from "@/lib/server/medication-video";
 import { recoveryEnabled } from "@/lib/server/recovery";
@@ -29,9 +30,11 @@ export function GuideContent({ panel = false }: { panel?: boolean }) {
       {panel
         ? <p className={styles.panelIntro}>{introduction}</p>
         : <header className={styles.intro}>
-          <div className={styles.introIcon}><BookOpenText size={27} aria-hidden="true" /></div>
-          <h1>Panduan Pengguna PRABU TB</h1>
-          <p>{introduction}</p>
+          <div>
+            <h1>Panduan Pengguna PRABU TB</h1>
+            <p>{introduction}</p>
+          </div>
+          <Image className={styles.introIcon} src="/book.svg" width={138} height={138} alt="" />
         </header>}
 
       <div className={panel ? styles.panelLayout : styles.layout}>
@@ -66,11 +69,11 @@ export function GuideContent({ panel = false }: { panel?: boolean }) {
             <h3>Masuk, daftar, dan keluar</h3>
             <ol>
               <li>Pilih <Link href="/masuk" {...linkProps}>Masuk</Link>, lalu pilih peran akun Anda. Masukkan email dan kata sandi. Akun <strong>Kader Desa</strong> dan <strong>Petugas PKM</strong> disiapkan sesuai peran.</li>
-              <li>Untuk membuat akun <strong>Warga</strong>, pilih <strong>Daftar akun warga</strong>. Isi nama lengkap, NIK 16 digit, nomor HP, jenis kelamin, tanggal lahir, desa tempat tinggal, alamat, email, dan kata sandi minimal 8 karakter. Berat dan tinggi badan opsional. Pilih <strong>Daftar akun</strong> untuk mengirim.</li>
+              <li>Untuk membuat akun <strong>Warga</strong>, pilih <strong>Daftar akun warga</strong>. Isi <strong>Data diri</strong> dengan nama lengkap, NIK 16 digit, jenis kelamin dan tanggal lahir. Berat dan tinggi badan opsional. Pilih <strong>Lanjut</strong> untuk mengisi nomor HP, desa dan alamat di <strong>Kontak dan alamat</strong>. Di langkah <strong>Akun</strong>, masukkan email dan kata sandi minimal 8 karakter, lalu pilih <strong>Daftar akun</strong>.</li>
               <li>Di demo, pilih <strong>Coba dengan akun contoh</strong> untuk masuk sebagai Warga. Untuk mencoba sebagai kader atau petugas, pilih peran itu pada layar masuk. Gunakan data fiktif, misalnya nama <strong>Warga Uji</strong>.</li>
             </ol>
             <p>Perbaiki kolom yang ditandai, lalu kirim lagi. Jika email atau NIK sudah terdaftar, gunakan akun yang ada. Jika gagal masuk, periksa email, kata sandi, dan peran.</p>
-            <p>Gunakan ikon <strong className={styles.control}><ArrowLeft aria-hidden="true" />Kembali ke pilihan peran</strong> untuk memilih peran lain atau <strong className={styles.control}><ArrowLeft aria-hidden="true" />Kembali ke skrining mandiri</strong> jika Anda masuk dari skrining.</p>
+            <p>Jika membuka <strong>Obat</strong> atau <strong>Kontak erat</strong> sebelum masuk, Anda langsung melihat halaman masuk Warga. Pilih <strong>Ganti peran</strong> untuk memilih peran lain. Jika masuk dari skrining, gunakan <strong className={styles.control}><ArrowLeft aria-hidden="true" />Kembali ke skrining mandiri</strong> untuk kembali ke pertanyaan.</p>
             <p>Di ruang layanan, pilih <strong className={styles.control}><RefreshCw aria-hidden="true" />Muat ulang data</strong> untuk melihat perubahan terbaru. Jika data gagal dimuat, pilih <strong>Coba lagi</strong> atau <strong>Muat ulang</strong> saat muncul. Pilih <strong className={styles.control}><LogOut aria-hidden="true" />Keluar</strong> untuk mengakhiri sesi.</p>
           </section>
 
@@ -82,7 +85,8 @@ export function GuideContent({ panel = false }: { panel?: boolean }) {
               <li>Buka <strong>Skrining</strong>. Jika belum pernah mengirim skrining, pertanyaan pertama langsung terbuka. Jika sudah pernah, buka <strong>Isi skrining baru</strong> dari <strong>Riwayat skrining</strong>.</li>
               <li>Jawab <strong>Ya</strong> atau <strong>Tidak</strong> untuk semua {questions.length} pertanyaan. Petunjuk singkat ada di pertanyaan pertama. Jika memilih Ya, Anda boleh menambah <strong>Keterangan</strong>. Pilih <strong>Lanjut</strong> atau ikon <strong className={styles.control}><ArrowLeft aria-hidden="true" />Kembali</strong>.</li>
               <li>Jika mulai sebagai pengunjung, pilih <strong>Masuk</strong> saat mengisi atau <strong>Masuk untuk mengirim</strong> di akhir. Masuk atau pilih <strong>Daftar akun warga</strong> di tab yang sama untuk melanjutkan draf. Menutup tab atau memuat ulang seluruh halaman dapat menghapus draf. Jika data gagal dimuat, gunakan <strong>Muat ulang</strong> di formulir.</li>
-              <li>Periksa jawaban, centang persetujuan agar petugas Puskesmas dan kader desa Anda dapat melihat jawaban serta data kontak, lalu pilih <strong>Kirim skrining</strong>.</li>
+              <li>Jika ingin memeriksa isian sebelum mengirim, pilih <strong>Periksa jawaban</strong>. Pilih <strong>Ubah</strong> pada pertanyaan yang ingin diperbaiki, lalu <strong>Terapkan</strong> atau <strong>Batal</strong>. Pilih <strong>Kembali ke persetujuan</strong>.</li>
+              <li>Centang persetujuan agar petugas Puskesmas dan kader desa Anda dapat melihat jawaban serta data kontak sesuai peran mereka. Jika mengubah jawaban atau keterangan, centang lagi persetujuan. Pilih <strong>Kirim skrining</strong> untuk mengirim.</li>
             </ol>
             <details className={styles.questions}>
               <summary>Lihat {questions.length} pertanyaan skrining</summary>
@@ -117,6 +121,7 @@ export function GuideContent({ panel = false }: { panel?: boolean }) {
 
             <h3>Mencatat dosis dan membuka riwayat</h3>
             <ol>
+              <li>Di <strong>Beranda</strong>, pilih tanggal atau baris status di catatan tujuh hari untuk membuka kalender pengobatan yang sesuai. Membuka tanggal tidak mencatat dosis. Tanda centang berarti dosis sudah dicatat.</li>
               <li>Setelah minum obat, pilih hari ini di <strong>Kalender minum obat</strong>, lalu pilih <strong>Tandai sudah minum</strong>. Jika tersedia, gunakan <strong>Catat minum obat</strong> pada kartu <strong>Obat hari ini</strong>. Untuk memperbaiki catatan hari ini, pilih <strong>Batalkan tanda</strong> di kalender.</li>
               <li>Gunakan <strong>Bulan sebelumnya</strong> atau <strong>Bulan berikutnya</strong> untuk melihat tanggal lain. Keterangan simbol membedakan dosis terjadwal, diminum, belum tercatat, siap dicatat setelah verifikasi, dan terlewat menurut petugas. Pilih tanggal untuk membuka catatannya.</li>
               <li>Jika dosis terjadwal belum tercatat pada 00.00 WIB hari berikutnya, status dapat berubah menjadi <strong>Mengulang</strong>. Hubungi Petugas PKM. Jika petugas mengonfirmasi dosis sudah diminum, pilih tanggalnya dan simpan catatan. Jika petugas memastikan dosis terlewat, petugas menyiapkan pengobatan baru.</li>
@@ -145,6 +150,7 @@ export function GuideContent({ panel = false }: { panel?: boolean }) {
               <li>Di <strong>Skrining</strong>, <strong>Pasien</strong>, atau <strong>Kontak erat</strong>, gunakan <strong>Cari data</strong> untuk mencari nama, NIK, atau telepon. Buka ikon <strong className={styles.control}><SlidersHorizontal aria-hidden="true" />Filter</strong> untuk menyaring status dan tanggal. Skrining memakai tanggal kirim. Di daftar perawatan, pilih <strong>Dasar periode</strong> sebelum mengisi rentang tanggal.</li>
               <li>Di <strong>Skrining</strong> dan <strong>Pasien TB</strong>, saring berdasarkan <strong>Usia 0–14 tahun</strong>, <strong>Dewasa</strong> (15–60 tahun), <strong>Lansia</strong> (61 tahun ke atas), atau <strong>Belum diketahui</strong>. Usia dihitung dari ulang tahun terakhir dalam WIB, pada tanggal kirim untuk Skrining dan hari ini untuk Pasien TB.</li>
               <li>Pilih baris untuk membuka rekam. Ringkasan <strong>Biodata</strong> menampilkan desa, empat digit terakhir NIK, dan kelompok usia untuk skrining serta pasien. Buka <strong>Biodata</strong> untuk melihat informasi yang tersedia bagi peran Anda.</li>
+              <li>Di layar lebar, daftar, rekam dan hasil tampil berdampingan. Jika hanya dua kolom yang muat, Kader Desa melihat daftar dan rekam, sedangkan Petugas PKM melihat rekam dan hasil. Pilih <strong>Perluas detail</strong> untuk menyembunyikan daftar. Tekan <strong>Escape</strong> atau pilih <strong>Tampilkan daftar</strong> atau <strong>Tampilkan antrean</strong> untuk kembali.</li>
               <li>Kader Desa dapat membaca rekam dan status, termasuk status laporan efek samping. Hasil HIV dan diabetes, isi laporan efek samping, serta data skrining khusus petugas hanya tersedia bagi Petugas PKM. Hubungi Petugas PKM untuk memperbarui rekam.</li>
               <li>Jika daftar kosong, longgarkan pencarian dan filter, lalu muat ulang data.</li>
             </ol>

@@ -1,9 +1,9 @@
 "use client";
 
-import { cloneElement, useCallback, useContext, useEffect, useId, useRef, useState, type FormEvent, type ReactElement, type ReactNode, type RefObject } from "react";
+import { cloneElement, useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type FormEvent, type ReactElement, type ReactNode, type RefObject } from "react";
 import {
-  ArrowLeft, BellRing, CalendarDays, ChevronDown, ChevronRight, ClipboardList, Maximize2, Minimize2,
-  MapPin, Phone, Plus, Search, SlidersHorizontal, Stethoscope, UsersRound,
+  ArrowLeft, BellRing, CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight, ClipboardList, IdCard, Maximize2,
+  MapPin, Phone, Plus, Search, SlidersHorizontal, Stethoscope, UsersRound, X, type LucideIcon,
 } from "lucide-react";
 import { formatVisitTime } from "@/lib/visit-time";
 import type {
@@ -20,6 +20,7 @@ type StaffTab = "overview" | "screenings" | "patients" | "contacts";
 type ListTab = Exclude<StaffTab, "overview">;
 type Submit = (action: string, fields?: Record<string, unknown>) => Promise<Workspace>;
 type RecordTarget = { tab: ListTab; id: number };
+type ReviewView = "detail" | "shared" | "split" | "expanded";
 type OpenRecord = (target: RecordTarget, savedForm?: HTMLFormElement) => void;
 type Tone = "blue" | "green" | "warn" | "danger";
 type StatusLabel = { label: string; tone?: Tone };
@@ -273,29 +274,11 @@ function ScreeningWeek({ screenings, today }: { screenings: Screening[]; today: 
   );
 }
 
-function Overview({
-  screenings, cases, appointments, today, villageName, navigate, onOpen, selected,
-}: {
-  screenings: Screening[];
-  cases: CareCase[];
-  appointments: Appointment[];
-  today: string;
-  villageName: (id: string) => string;
-  navigate?: (tab: StaffTab) => void;
-  onOpen: OpenRecord;
-  selected?: RecordTarget | null;
-}) {
-  const patientCount = cases.filter((record) => record.kind === "patient").length;
-  const counts = [screenings.length, patientCount, cases.length - patientCount];
-  const caseById = new Map(cases.map((record) => [record.id, record]));
-  const nextVisits = appointments.flatMap((visit) => {
-    const record = caseById.get(visit.caseId);
-    return record && !record.converted && visit.status === "scheduled" && visit.date >= today ? [{ visit, record }] : [];
-  }).sort((a, b) => a.visit.date.localeCompare(b.visit.date) || a.visit.time.localeCompare(b.visit.time)).slice(0, 3);
+function followupRows(screenings: Screening[], cases: CareCase[], villageName: (id: string) => string): Row[] {
   const overdue = cases.filter((record) => datesForDoseReview(record).length > 0);
   const contactsForAssessment = cases.filter(needsAssessmentFollowup);
   const newScreenings = screenings.filter((record) => record.status === "unexamined" || record.status === "pending");
-  const rows: Row[] = [
+  return [
     ...overdue.map((record): Row => ({
       tab: record.kind === "patient" ? "patients" : "contacts",
       id: record.id,
@@ -318,7 +301,27 @@ function Overview({
       statuses: [SCREENING_STATUS[record.status]],
     })),
   ];
+}
 
+function Overview({
+  screenings, cases, appointments, today, rows, navigate, onOpen, selected,
+}: {
+  screenings: Screening[];
+  cases: CareCase[];
+  appointments: Appointment[];
+  today: string;
+  rows: Row[];
+  navigate?: (tab: StaffTab) => void;
+  onOpen: OpenRecord;
+  selected?: RecordTarget | null;
+}) {
+  const patientCount = cases.filter((record) => record.kind === "patient").length;
+  const counts = [screenings.length, patientCount, cases.length - patientCount];
+  const caseById = new Map(cases.map((record) => [record.id, record]));
+  const nextVisits = appointments.flatMap((visit) => {
+    const record = caseById.get(visit.caseId);
+    return record && !record.converted && visit.status === "scheduled" && visit.date >= today ? [{ visit, record }] : [];
+  }).sort((a, b) => a.visit.date.localeCompare(b.visit.date) || a.visit.time.localeCompare(b.visit.time)).slice(0, 3);
   return (
     <div className="staff-overview-grid">
       <div className="staff-overview-main">
@@ -387,14 +390,8 @@ function FilterSelect({ label, allLabel, value, options, onChange }: {
   );
 }
 
-function RecordList({ tab, screenings, cases, canManage, allVillages, villageName, onOpen, selected }: {
-  tab: ListTab; screenings: Screening[]; cases: CareCase[]; canManage: boolean;
-  allVillages: boolean; villageName: (id: string) => string; onOpen: OpenRecord; selected?: RecordTarget | null;
-}) {
-  const [filter, setFilter] = useState<Filter>(DEFAULT_FILTER);
-  const [filtersOpen, setFiltersOpen] = useState(false);
-  const filtersId = useId();
-  const statuses: Record<string, StatusLabel> = tab === "screenings" ? { ...SCREENING_RESULTS, positive: UNCLASSIFIED } : {
+function filterStatuses(tab: ListTab): Record<string, StatusLabel> {
+  return tab === "screenings" ? { ...SCREENING_RESULTS, positive: UNCLASSIFIED } : {
     ...TREATMENT_STATUS,
     followup: FOLLOWUP_STATUS,
     ...(tab === "contacts" ? {
@@ -403,30 +400,23 @@ function RecordList({ tab, screenings, cases, canManage, allVillages, villageNam
       assessmentPositive: ASSESSMENT_STATUS.positive,
     } : {}),
   };
+}
+
+function filteredRows(tab: ListTab, filter: Filter, screenings: Screening[], cases: CareCase[], canManage: boolean,
+  allVillages: boolean, villageName: (id: string) => string): Row[] {
+  if (filter.from && filter.to && filter.from > filter.to) return [];
   const query = filter.query.trim().toLocaleLowerCase("id-ID");
   const matchesPerson = (person: Person) => [person.name, person.nik, person.phone, villageName(person.villageId)]
     .some((value) => value.toLocaleLowerCase("id-ID").includes(query));
   const matchesRange = (start: string | null, end = start) =>
     (!filter.from && !filter.to) || Boolean(start && end && (!filter.to || start <= filter.to) && (!filter.from || end >= filter.from));
-  const invalidRange = Boolean(filter.from && filter.to && filter.from > filter.to);
   const matchesCriteria = (age: AgeGroup | null, hiv?: boolean | null, diabetes?: boolean | null) =>
     (!filter.age || (age ?? "unknown") === filter.age) &&
     (!canManage || ((!filter.hiv || healthKey(hiv) === filter.hiv) && (!filter.diabetes || healthKey(diabetes) === filter.diabetes)));
   const rowDescription = (person: Person, date: string, age?: AgeGroup | null) => [
     allVillages && villageName(person.villageId), formatDate(date), age && AGE_LABEL[age].label,
   ].filter(Boolean).join(" · ");
-  const activeFilters = [
-    statuses[filter.status]?.label,
-    FILTER_DIAGNOSES[filter.diagnosis as keyof typeof FILTER_DIAGNOSES]?.label,
-    AGE_LABEL[filter.age as keyof typeof AGE_LABEL]?.label,
-    filter.hiv && `HIV: ${HEALTH_LABEL[filter.hiv as keyof typeof HEALTH_LABEL].label}`,
-    filter.diabetes && `Diabetes: ${HEALTH_LABEL[filter.diabetes as keyof typeof HEALTH_LABEL].label}`,
-    filter.basis !== "created" && DATE_BASIS_LABELS[filter.basis],
-    filter.from && `Dari ${formatDate(filter.from)}`,
-    filter.to && `Sampai ${formatDate(filter.to)}`,
-  ].filter((label): label is string => Boolean(label));
-
-  const rows = tab === "screenings"
+  return tab === "screenings"
     ? screenings.filter((record) => matchesPerson(record.person) && matchesRange(calendarDay(record.submittedAt)) &&
       (!filter.status || record.status === filter.status) && matchesCriteria(record.ageGroup, record.answers.hiv, record.answers.diabetes))
       .map((record): Row => ({
@@ -461,13 +451,39 @@ function RecordList({ tab, screenings, cases, canManage, allVillages, villageNam
       description: rowDescription(record.person, record.createdAt, tab === "patients" ? record.ageGroup : undefined),
       statuses: record.kind === "contact" ? contactStatuses(record) : patientStatuses(record),
     }));
+}
+
+function RecordList({ tab, filter, setFilter, rows, scope, addButton, canManage, onOpen, selected }: {
+  tab: ListTab; filter: Filter; setFilter: (filter: Filter) => void; rows: Row[]; scope: ReactNode; addButton?: ReactNode;
+  canManage: boolean; onOpen: OpenRecord; selected?: RecordTarget | null;
+}) {
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const filtersId = useId();
+  const statuses = filterStatuses(tab);
+  const invalidRange = Boolean(filter.from && filter.to && filter.from > filter.to);
+  const activeFilters = [
+    statuses[filter.status]?.label,
+    FILTER_DIAGNOSES[filter.diagnosis as keyof typeof FILTER_DIAGNOSES]?.label,
+    AGE_LABEL[filter.age as keyof typeof AGE_LABEL]?.label,
+    filter.hiv && `HIV: ${HEALTH_LABEL[filter.hiv as keyof typeof HEALTH_LABEL].label}`,
+    filter.diabetes && `Diabetes: ${HEALTH_LABEL[filter.diabetes as keyof typeof HEALTH_LABEL].label}`,
+    filter.basis !== "created" && DATE_BASIS_LABELS[filter.basis],
+    filter.from && `Dari ${formatDate(filter.from)}`,
+    filter.to && `Sampai ${formatDate(filter.to)}`,
+  ].filter((label): label is string => Boolean(label));
 
   return (
     <section className="staff-record-list" aria-label="Daftar rekam">
+      <header className="staff-page-heading">
+        <h1 tabIndex={-1}>{LIST_TABS[tab].title}</h1>
+        <span className="staff-list-count" aria-label={`${rows.length} data`}>{rows.length}</span>
+      </header>
+      {scope}
       <div className="staff-list-tools">
         <div className="staff-filter-search">
           <Search size={19} aria-hidden="true" />
-          <input className="staff-control" type="search" aria-label="Cari data" placeholder="Nama, NIK, atau telepon" value={filter.query}
+          <input className="staff-control" type="search" aria-label="Cari data" placeholder="Cari warga"
+            title="Cari berdasarkan nama, NIK, nomor telepon, atau desa" value={filter.query}
             onChange={(event) => setFilter({ ...filter, query: event.target.value })} />
         </div>
         <button type="button" className="icon-button staff-icon-button staff-filter-button" aria-label="Filter" title="Filter"
@@ -475,6 +491,7 @@ function RecordList({ tab, screenings, cases, canManage, allVillages, villageNam
           <SlidersHorizontal size={20} aria-hidden="true" />
         </button>
       </div>
+      {addButton}
       {!filtersOpen && activeFilters.length > 0 && (
         <div className="staff-active-filters" role="group" aria-label="Filter aktif">
           {activeFilters.map((label) => <span key={label}>{label}</span>)}
@@ -522,8 +539,8 @@ function RecordList({ tab, screenings, cases, canManage, allVillages, villageNam
   );
 }
 
-function Panel({ title, children }: { title: string; children: ReactNode }) {
-  return <section className="staff-panel"><h2>{title}</h2>{children}</section>;
+function Panel({ title, icon: Icon, children }: { title: string; icon?: LucideIcon; children: ReactNode }) {
+  return <section className="staff-panel"><h2>{Icon && <Icon size={19} aria-hidden="true" />}{title}</h2>{children}</section>;
 }
 
 function Field({ label, children }: { label: string; children: ReactElement<{ id?: string }> }) {
@@ -545,9 +562,10 @@ function StatusSelect({
 }
 
 function StaffForm({
-  children, label, success, variant = "secondary", resetAfterSave, changesRecordView, onSave, onReset,
+  children, label, success, variant = "secondary", icon: Icon, resetAfterSave, changesRecordView, onSave, onReset,
 }: {
   children?: ReactNode; label: string; success?: string; variant?: "primary" | "secondary";
+  icon?: LucideIcon;
   resetAfterSave?: boolean;
   onReset?: () => void;
   changesRecordView?: boolean | ((data: FormData) => boolean);
@@ -605,7 +623,9 @@ function StaffForm({
       setRevision((value) => value + 1);
     }}>
       {children && <fieldset key={revision} className="staff-form-fields" disabled={saving || scope?.writePending}>{children}</fieldset>}
-      <button type="submit" className={"button button-" + variant} disabled={saving || scope?.writePending}>{saving ? "Menyimpan…" : label}</button>
+      <button type="submit" className={"button button-" + variant} disabled={saving || scope?.writePending}>
+        {!saving && Icon && <Icon size={17} aria-hidden="true" />}{saving ? "Menyimpan…" : label}
+      </button>
       {notice && <p className="staff-notice" role={notice.error ? "alert" : "status"}>{notice.text}</p>}
     </form>
   );
@@ -622,7 +642,7 @@ function PersonFacts({ person, village, ageGroup }: { person: Person; village: s
   return (
     <details className="staff-biodata">
       <summary>
-        <span className="staff-biodata-title">Biodata</span>
+        <span className="staff-biodata-title"><IdCard size={18} aria-hidden="true" />Biodata</span>
         <ChevronDown size={17} aria-hidden="true" />
         <span className="staff-biodata-summary">{summary}</span>
       </summary>
@@ -634,8 +654,8 @@ function PersonFacts({ person, village, ageGroup }: { person: Person; village: s
 }
 
 function RecordHeading({
-  person, description, statuses, onExpand,
-}: { person: Person; description: string; statuses: StatusLabel[]; onExpand?: () => void }) {
+  person, description, statuses, onExpand, onBack,
+}: { person: Person; description: string; statuses: StatusLabel[]; onExpand?: () => void; onBack?: () => void }) {
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     if (heading.current) {
@@ -645,9 +665,12 @@ function RecordHeading({
   }, []);
   return (
     <header className="staff-record-heading">
+      <span className="staff-avatar staff-record-avatar" aria-hidden="true">{initials(person.name)}</span>
       <div className="staff-record-title">
-        <h1 ref={heading} tabIndex={-1}>{person.name}</h1>
-        <div className="staff-record-badges">{statuses.map((status) => <Status key={status.label} value={status} />)}</div>
+        <div className="staff-record-name">
+          <h1 ref={heading} tabIndex={-1}>{person.name}</h1>
+          <div className="staff-record-badges">{statuses.map((status) => <Status key={status.label} value={status} />)}</div>
+        </div>
         <p>{description}</p>
       </div>
       <div className="staff-record-actions">
@@ -659,8 +682,54 @@ function RecordHeading({
         {onExpand && <button type="button" className="icon-button staff-icon-button staff-expand" aria-label="Perluas detail" title="Perluas detail" onClick={onExpand}>
           <Maximize2 size={19} aria-hidden="true" />
         </button>}
+        {onBack && <button type="button" className="icon-button staff-icon-button staff-close" aria-label="Kembali ke daftar" title="Kembali ke daftar" onClick={onBack}>
+          <X size={19} aria-hidden="true" />
+        </button>}
       </div>
     </header>
+  );
+}
+
+function RecordReview({ heading, primary, secondary, screening }: {
+  heading: ReactNode; primary: ReactNode; secondary: ReactNode; screening?: boolean;
+}) {
+  const [tab, setTab] = useState<"record" | "results">("record");
+  const recordId = useId();
+  const resultsId = useId();
+  const tabs = [
+    { name: "record", label: screening ? "Jawaban" : "Rekam perawatan", icon: ClipboardList, id: recordId },
+    { name: "results", label: screening ? "Hasil pemeriksaan" : "Tindak lanjut", icon: Stethoscope, id: resultsId },
+  ] as const;
+
+  return (
+    <>
+      <div className="staff-review-primary">
+        {heading}
+        <div className="staff-review-tabs" role="tablist" aria-label={screening ? "Bagian skrining" : "Bagian rekam"}
+          onKeyDown={(event) => {
+            if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+            event.preventDefault();
+            const next = event.key === "Home" || (event.key !== "End" && tab === "results") ? 0 : 1;
+            event.currentTarget.querySelectorAll<HTMLButtonElement>("button")[next]?.focus();
+            setTab(tabs[next].name);
+          }}>
+          {tabs.map(({ name, id, label, icon: Icon }) => (
+            <button key={name} type="button" role="tab" id={id + "-tab"} aria-controls={id} aria-selected={tab === name}
+              tabIndex={tab === name ? 0 : -1} onClick={() => setTab(name)}>
+              <Icon size={18} aria-hidden="true" />{label}
+            </button>
+          ))}
+        </div>
+        <div className="staff-review-record" id={recordId} role="tabpanel" aria-labelledby={recordId + "-tab"} data-active={tab === "record"}
+          onFocus={() => setTab("record")}>
+          {primary}
+        </div>
+      </div>
+      <div className="staff-review-results" id={resultsId} role="tabpanel" aria-labelledby={resultsId + "-tab"} data-active={tab === "results"}
+        onFocus={() => setTab("results")}>
+        {secondary}
+      </div>
+    </>
   );
 }
 
@@ -720,21 +789,20 @@ function ConfirmDiagnosis({ record, screening, submit }: { record: CareCase; scr
 }
 
 function ScreeningDetails({
-  record, villageName, linkedPatient, canManage, submit, onExpand, onOpen, onArchive,
+  record, villageName, linkedPatient, canManage, submit, onExpand, onBack, onOpen, onArchive,
 }: {
   record: Screening; villageName: string; linkedPatient?: CareCase; canManage: boolean; submit: Submit;
-  onExpand?: () => void; onOpen: OpenRecord; onArchive: () => void;
+  onExpand?: () => void; onBack?: () => void; onOpen: OpenRecord; onArchive: () => void;
 }) {
   const [selectedStatus, setSelectedStatus] = useState(record.status);
   const subtype = typedDiagnosis(record.status);
   const enrollmentDiagnosis = subtype ?? (record.status === "unexamined" || record.status === "pending" ? "clinical" : null);
   return (
-    <>
-      <RecordHeading person={record.person} description={"Skrining dikirim " + formatDate(record.submittedAt)}
-        statuses={[SCREENING_STATUS[record.status]]} onExpand={onExpand} />
-      <div className="staff-detail-grid staff-screening-detail-grid">
+    <RecordReview screening heading={<RecordHeading person={record.person} description={`${villageName} · Skrining dikirim ${formatDate(record.submittedAt)}`}
+      statuses={[SCREENING_STATUS[record.status]]} onExpand={onExpand} onBack={onBack} />}
+      primary={<>
         <PersonFacts person={record.person} village={villageName} ageGroup={record.ageGroup} />
-        <Panel title="Jawaban skrining">
+        <Panel title="Jawaban skrining" icon={ClipboardList}>
           <ul className="staff-answers">
             {record.questions.filter(({ id }) => canManage || (id !== "hiv" && id !== "diabetes")).map((question) => {
               const answer = record.answers[question.id];
@@ -748,9 +816,11 @@ function ScreeningDetails({
             })}
           </ul>
         </Panel>
-        <Panel title="Hasil pemeriksaan">
+      </>}
+      secondary={<>
+        <Panel title="Hasil pemeriksaan" icon={Stethoscope}>
           {canManage ? (
-            <StaffForm label="Simpan hasil" success="Hasil pemeriksaan tersimpan."
+            <StaffForm label="Simpan hasil" success="Hasil pemeriksaan tersimpan." variant="primary" icon={Check}
               onReset={() => setSelectedStatus(record.status)}
               changesRecordView={(data) => formValue(data, "status") !== record.status}
               onSave={(data) => submit("update-screening", {
@@ -762,7 +832,10 @@ function ScreeningDetails({
               {SCREENING_STATUS_HINT[selectedStatus] && <p className="staff-hint">{SCREENING_STATUS_HINT[selectedStatus]}</p>}
               <Field label="Keterangan"><textarea name="notes" defaultValue={record.notes} maxLength={1000} /></Field>
             </StaffForm>
-          ) : <div><h3 className="staff-subheading">Keterangan</h3><p className="staff-record-notes">{record.notes || "Belum ada keterangan."}</p></div>}
+          ) : <>
+            <div><h3 className="staff-subheading">Status pemeriksaan</h3><Status value={SCREENING_STATUS[record.status]} /></div>
+            <div><h3 className="staff-subheading">Keterangan</h3><p className="staff-record-notes">{record.notes || "Belum ada keterangan."}</p></div>
+          </>}
           {record.convertedCaseId ? <>
             <PatientReference id={record.convertedCaseId} available={Boolean(linkedPatient)} onOpen={onOpen} />
             {canManage && linkedPatient && <ConfirmDiagnosis record={linkedPatient} screening={record} submit={submit} />}
@@ -779,12 +852,12 @@ function ScreeningDetails({
             </StaffForm>
           )}
         </Panel>
-      </div>
-      {canManage && <Archive label="skrining" onArchive={async () => {
-        await submit("archive-record", { kind: "screening", id: record.id });
-        onArchive();
-      }} />}
-    </>
+        {canManage && <Archive label="skrining" onArchive={async () => {
+          await submit("archive-record", { kind: "screening", id: record.id });
+          onArchive();
+        }} />}
+      </>}
+    />
   );
 }
 
@@ -1262,10 +1335,10 @@ function PatientProfile({ record, screenings, today, submit, onOpen }: {
 
 function CaseDetails({
   record, cases, screenings, appointments, villages, today, villageName, canManage, videoEnabled, submit,
-  onExpand, onOpen, onDelete, onAddContact,
+  onExpand, onBack, onOpen, onDelete, onAddContact,
 }: {
   record: CareCase; cases: CareCase[]; screenings: Screening[]; appointments: Appointment[]; villages: Village[]; today: string; villageName: string;
-  canManage: boolean; videoEnabled: boolean; submit: Submit; onExpand?: () => void; onOpen: OpenRecord;
+  canManage: boolean; videoEnabled: boolean; submit: Submit; onExpand?: () => void; onBack?: () => void; onOpen: OpenRecord;
   onDelete: () => void; onAddContact: () => void;
 }) {
   const isPatient = record.kind === "patient";
@@ -1273,10 +1346,9 @@ function CaseDetails({
   const source = cases.find((item) => item.id === record.sourceCaseId);
   const statuses = isPatient ? patientStatuses(record) : contactStatuses(record);
   return (
-    <>
-      <RecordHeading person={record.person} description={(isPatient ? "Pasien TB" : "Kontak erat") + " · Terdaftar " + formatDate(record.createdAt)}
-        statuses={statuses} onExpand={onExpand} />
-      <div className="staff-detail-grid">
+    <RecordReview heading={<RecordHeading person={record.person} description={`${villageName} · Terdaftar ${formatDate(record.createdAt)}`}
+      statuses={statuses} onExpand={onExpand} onBack={onBack} />}
+      primary={<>
         <PersonFacts person={record.person} village={villageName} ageGroup={isPatient ? record.ageGroup : undefined} />
         {isPatient && canManage && <PatientProfile record={record} screenings={screenings} today={today} submit={submit} onOpen={onOpen} />}
         {isPatient ? (
@@ -1297,29 +1369,31 @@ function CaseDetails({
               <Plus size={17} aria-hidden="true" />Tambah kontak erat
             </button>}
           </Panel>
-        ) : <>
-          <ContactAssessment record={record} linkedPatientAvailable={cases.some((item) => item.id === record.convertedCaseId)}
-            canManage={canManage} submit={submit} onOpen={onOpen} />
-          <ContactLinks record={record} source={source} cases={cases} villages={villages} canManage={canManage} submit={submit} onOpen={onOpen} />
-        </>}
-        <Treatment key={record.id + "-" + record.courseId + "-" + record.code + "-" + record.startDate}
-          record={record} today={today} canManage={canManage} submit={submit} />
-        <Schedule record={record} appointments={appointments} today={today} canManage={canManage} submit={submit} />
+        ) : <ContactLinks record={record} source={source} cases={cases} villages={villages} canManage={canManage} submit={submit} onOpen={onOpen} />}
         {record.startDate && record.endDate && (
           <div className="resident" key={record.courseId}><DoseCalendar care={{ ...record, videos: [] }} today={today} /></div>
         )}
+        {record.courseHistory.length > 0 && <TreatmentHistory courses={record.courseHistory} canManage={canManage} videoEnabled={videoEnabled} />}
+      </>}
+      secondary={<>
+        {!isPatient && (
+          <ContactAssessment record={record} linkedPatientAvailable={cases.some((item) => item.id === record.convertedCaseId)}
+            canManage={canManage} submit={submit} onOpen={onOpen} />
+        )}
+        <Treatment key={record.id + "-" + record.courseId + "-" + record.code + "-" + record.startDate}
+          record={record} today={today} canManage={canManage} submit={submit} />
+        <Schedule record={record} appointments={appointments} today={today} canManage={canManage} submit={submit} />
         {(datesForDoseReview(record).length > 0 || record.followups.length > 0) && (
           <Adherence record={record} canManage={canManage} submit={submit} />
         )}
         {videoEnabled && !record.converted && <Panel title="Video minum obat"><MedicationVideos doses={record.doses} videos={record.videos} canManage={canManage} /></Panel>}
         <SideEffects record={record} canManage={canManage} submit={submit} />
-        {record.courseHistory.length > 0 && <TreatmentHistory courses={record.courseHistory} canManage={canManage} videoEnabled={videoEnabled} />}
-      </div>
-      {canManage && <DeleteCase record={record} onDelete={async () => {
-        await submit("delete-case", { caseId: record.id, createdAt: record.createdAt });
-        onDelete();
-      }} />}
-    </>
+        {canManage && <DeleteCase record={record} onDelete={async () => {
+          await submit("delete-case", { caseId: record.id, createdAt: record.createdAt });
+          onDelete();
+        }} />}
+      </>}
+    />
   );
 }
 
@@ -1406,6 +1480,56 @@ function AddPerson({
 
 type ReturnPosition = { scrollY: number; listScroll: number; trigger: HTMLElement | null };
 
+function reviewColumns() {
+  return window.innerWidth >= 1200 ? 3 : window.innerWidth >= 780 ? 2 : 1;
+}
+
+function useReviewColumns(detail: RefObject<HTMLElement | null>) {
+  const pendingFocus = useRef<HTMLElement | null>(null);
+  const subscribe = useCallback((onChange: () => void) => {
+    let columns = reviewColumns();
+    function onResize() {
+      const nextColumns = reviewColumns();
+      if (nextColumns === columns) return;
+      columns = nextColumns;
+      const active = document.activeElement;
+      // Capture controls before the new layout can hide or remove them.
+      pendingFocus.current = active instanceof HTMLElement && detail.current?.contains(active) &&
+        active.matches(".staff-review-tabs button, .staff-record-actions button, .staff-detail-toolbar button") ? active : null;
+      onChange();
+    }
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, [detail]);
+  const columns = useSyncExternalStore(subscribe, reviewColumns, () => 1);
+
+  useLayoutEffect(() => {
+    const previous = pendingFocus.current;
+    pendingFocus.current = null;
+    if (!previous || previous.getClientRects().length) return;
+    const active = document.activeElement;
+    if (active !== previous && active !== document.body) return;
+
+    let replacement: HTMLElement | null | undefined;
+    if (previous.matches(".staff-expand, .staff-collapse")) {
+      replacement = detail.current?.querySelector(".staff-expand, .staff-collapse, .staff-return");
+    } else if (previous.matches(".staff-close, .staff-return")) {
+      replacement = detail.current?.querySelector(".staff-close, .staff-collapse, .staff-return");
+    }
+    const target = replacement ?? detail.current?.querySelector<HTMLElement>(".staff-record-heading h1");
+    target?.focus({ preventScroll: true });
+    target?.scrollIntoView({ block: "nearest" });
+  }, [columns, detail]);
+
+  return columns;
+}
+
+function reviewView(columns: number, layout: "list" | "focus" | null, canManage: boolean): ReviewView {
+  if (columns === 1) return "detail";
+  if (layout === "focus" || (layout === null && columns === 2 && canManage)) return "expanded";
+  return columns === 3 ? "split" : "shared";
+}
+
 export function StaffWorkspace({
   active, workspace, submitAction, navigate, navigationGuard,
 }: {
@@ -1413,24 +1537,30 @@ export function StaffWorkspace({
   navigationGuard?: RefObject<NavigationGuard | null>;
 }) {
   const [villageId, setVillageId] = useState("");
+  const [list, setList] = useState<{ tab: StaffTab; filter: Filter; highlight: RecordTarget | null }>({
+    tab: active, filter: DEFAULT_FILTER, highlight: null,
+  });
   const [originTab, setOriginTab] = useState<StaffTab | null>(null);
   const [selection, setSelection] = useState<RecordTarget | null>(null);
   const [newRecord, setNewRecord] = useState<"patient" | "contact" | number | null>(null);
-  const [expanded, setExpanded] = useState(false);
+  const [layout, setLayout] = useState<"list" | "focus" | null>(null);
   const [banner, setBanner] = useState<{ tab: StaffTab; message: string } | null>(null);
   const origin = useRef<HTMLDivElement>(null);
   const detail = useRef<HTMLElement>(null);
+  const columns = useReviewColumns(detail);
   const selectedRecord = useRef<RecordTarget | null>(null);
   const returnPosition = useRef<ReturnPosition | null>(null);
   const listScroll = useRef(0);
-  const moveLayoutFocus = useRef(false);
+  const moveLayoutFocus = useRef<"preserve" | "control" | null>(null);
+
+  if (list.tab !== active) setList({ tab: active, filter: DEFAULT_FILTER, highlight: null });
 
   const clearRecord = useCallback(() => {
     selectedRecord.current = null;
     setOriginTab(null);
     setSelection(null);
     setNewRecord(null);
-    setExpanded(false);
+    setLayout(null);
     setBanner(null);
   }, []);
   const { formScope, enter, leave, reset, guard, confirmation } = useStaffNavigation(clearRecord, workspace.user?.id, navigationGuard);
@@ -1442,19 +1572,26 @@ export function StaffWorkspace({
   const inScope = (record: Screening | CareCase) => !scopedVillage || record.person.villageId === scopedVillage;
   const screenings = workspace.screenings.filter(inScope);
   const cases = workspace.cases.filter(inScope);
+  const rows = active === "overview" ? followupRows(screenings, cases, villageName)
+    : filteredRows(active, list.filter, screenings, cases, canManage, !scopedVillage, villageName);
   const current = originTab === active ? selection : null;
+  const currentIndex = rows.findIndex((row) => sameRecord(row, current));
   const screening = current?.tab === "screenings" ? workspace.screenings.find((item) => item.id === current.id) : undefined;
   const record = current && current.tab !== "screenings"
     ? workspace.cases.find((item) => item.id === current.id && item.kind === (current.tab === "patients" ? "patient" : "contact"))
     : undefined;
   const adding = canManage && originTab === active && newRecord !== null;
   const showingDetail = Boolean(screening || record || adding);
+  const view = reviewView(columns, layout, canManage);
+  const focused = view === "expanded";
+  const besideList = view === "shared" || view === "split";
 
   function rememberOrigin() {
     if (showingDetail) return;
+    listScroll.current = origin.current?.scrollTop ?? 0;
     returnPosition.current = {
       scrollY: window.scrollY,
-      listScroll: origin.current?.scrollTop ?? 0,
+      listScroll: listScroll.current,
       trigger: document.activeElement instanceof HTMLElement ? document.activeElement : null,
     };
     setOriginTab(active);
@@ -1466,6 +1603,7 @@ export function StaffWorkspace({
     const next = { tab: target.tab, id: target.id };
     selectedRecord.current = next;
     setSelection(next);
+    setList((state) => ({ ...state, highlight: next }));
     setNewRecord(null);
     setBanner(null);
   }
@@ -1486,15 +1624,18 @@ export function StaffWorkspace({
     });
   }
 
-  function toggleLayout() {
-    if (!expanded) listScroll.current = origin.current?.scrollTop ?? 0;
-    moveLayoutFocus.current = true;
-    setExpanded(!expanded);
+  function toggleLayout(preserveFocus = false) {
+    if (!focused) listScroll.current = origin.current?.scrollTop ?? 0;
+    moveLayoutFocus.current = preserveFocus ? "preserve" : "control";
+    setLayout(focused ? "list" : "focus");
   }
 
   function changeVillage(id: string) {
     if (id === villageId) return;
-    guard(() => leave(() => setVillageId(id)));
+    guard(() => leave(() => {
+      setVillageId(id);
+      setList({ tab: active, filter: DEFAULT_FILTER, highlight: null });
+    }));
   }
 
   useEffect(() => {
@@ -1508,28 +1649,31 @@ export function StaffWorkspace({
       returnPosition.current = null;
       if (origin.current) origin.current.scrollTop = position.listScroll;
       window.scrollTo({ top: position.scrollY });
-      const target = position.trigger?.isConnected ? position.trigger : origin.current?.querySelector("h1");
+      const selectedRow = origin.current?.querySelector<HTMLElement>('.staff-row[aria-current="true"]');
+      const target = selectedRow ?? (position.trigger?.isConnected ? position.trigger : origin.current?.querySelector("h1"));
       target?.focus({ preventScroll: true });
+      if (selectedRow && selectedRow !== position.trigger) selectedRow.scrollIntoView({ block: "nearest" });
     });
     return () => window.cancelAnimationFrame(frame);
   }, [showingDetail]);
 
   useEffect(() => {
-    if (!moveLayoutFocus.current) return;
-    moveLayoutFocus.current = false;
-    if (!expanded && origin.current) origin.current.scrollTop = listScroll.current;
+    const focus = moveLayoutFocus.current;
+    if (!focus) return;
+    moveLayoutFocus.current = null;
+    if (besideList && origin.current) origin.current.scrollTop = listScroll.current;
     // Escape may have been pressed in a field that stays mounted in both layouts.
     const focused = document.activeElement;
-    const target = focused instanceof HTMLElement && detail.current?.contains(focused)
+    const target = focus === "preserve" && focused instanceof HTMLElement && detail.current?.contains(focused)
       ? focused
-      : detail.current?.querySelector<HTMLButtonElement>(expanded ? ".staff-collapse" : ".staff-expand");
+      : detail.current?.querySelector<HTMLButtonElement>(view === "expanded" ? ".staff-collapse" : ".staff-expand");
     target?.focus({ preventScroll: true });
     target?.scrollIntoView({ block: "nearest" });
-  }, [expanded]);
+  }, [layout, besideList, view]);
 
   useEffect(() => {
     const list = origin.current;
-    if (!list || !current || adding || expanded) return;
+    if (!list || !current || adding || !besideList) return;
     // The full-page list becomes an independent scroll area beside the record.
     const revealSelection = () => {
       if (!list.clientHeight) return;
@@ -1541,10 +1685,11 @@ export function StaffWorkspace({
         list.scrollTop += item.top - bounds.top - Math.max(0, (list.clientHeight - item.height) / 2);
       }
     };
+    revealSelection();
     const observer = new ResizeObserver(revealSelection);
     observer.observe(list);
     return () => observer.disconnect();
-  }, [current, adding, expanded]);
+  }, [current, adding, besideList]);
 
   if (!user || user.role === "resident") return null;
 
@@ -1552,35 +1697,38 @@ export function StaffWorkspace({
   const onRemove = (message: string) => {
     if (selectedRecord.current === selection) leave(() => setBanner({ tab: active, message }));
   };
-  const expand = expanded ? undefined : toggleLayout;
+  const expand = besideList ? () => toggleLayout() : undefined;
+  const back = () => guard(() => leave());
   const collapseLabel = active === "overview" ? "Tampilkan antrean" : "Tampilkan daftar";
+  const scope = <VillagePicker canManage={canManage} selected={scopedVillage} villages={workspace.villages} onChange={changeVillage} />;
+  const highlightedRecord = current ?? list.highlight;
   return (
     <StaffForms.Provider value={canManage ? formScope : null}>
-      <div className="staff-workspace" data-view={showingDetail ? (adding ? "editing" : expanded ? "expanded" : "split") : "list"}>
+      <div className="staff-workspace" data-view={showingDetail ? (adding ? "editing" : view) : "list"}>
         <div className="staff-origin" ref={origin}>
-          <header className="staff-page-heading">
-            <h1 tabIndex={-1}>{active === "overview" ? (canManage ? "Dasbor Puskesmas" : "Dasbor kader") : LIST_TABS[active].title}</h1>
-            <VillagePicker canManage={canManage} selected={scopedVillage} villages={workspace.villages} onChange={changeVillage} />
-          </header>
           {!showingDetail && notice}
-          {(active === "contacts" || active === "patients") && canManage && (
-            <button className="button button-primary staff-action staff-origin-add" type="button"
-              onClick={(event) => {
-                event.currentTarget.focus({ preventScroll: true });
-                startAdding(active === "patients" ? "patient" : "contact");
-              }}>
-              <Plus size={17} aria-hidden="true" />{active === "patients" ? "Tambah pasien" : "Tambah kontak erat"}
-            </button>
-          )}
-          {active === "overview"
-            ? <Overview screenings={screenings} cases={cases} appointments={workspace.appointments} today={workspace.today}
-              villageName={villageName} navigate={navigate} onOpen={open} selected={current} />
-            : <RecordList key={active + "-" + villageId} tab={active} screenings={screenings} cases={cases}
-              canManage={canManage} allVillages={!scopedVillage} villageName={villageName} onOpen={open} selected={current} />}
+          {active === "overview" ? <>
+            <header className="staff-page-heading">
+              <h1 tabIndex={-1}>{canManage ? "Dasbor Puskesmas" : "Dasbor kader"}</h1>
+              {scope}
+            </header>
+            <Overview screenings={screenings} cases={cases} appointments={workspace.appointments} today={workspace.today}
+              rows={rows} navigate={navigate} onOpen={open} selected={highlightedRecord} />
+          </> : <RecordList key={active + "-" + villageId} tab={active} filter={list.filter} setFilter={(filter) => setList((state) => ({ ...state, filter }))}
+            rows={rows} scope={scope} canManage={canManage} onOpen={open} selected={highlightedRecord}
+            addButton={active !== "screenings" && canManage && (
+              <button className="button button-primary staff-action staff-origin-add" type="button"
+                onClick={(event) => {
+                  event.currentTarget.focus({ preventScroll: true });
+                  startAdding(active === "patients" ? "patient" : "contact");
+                }}>
+                <Plus size={17} aria-hidden="true" />{active === "patients" ? "Tambah pasien" : "Tambah kontak erat"}
+              </button>
+            )} />}
         </div>
         {showingDetail && (
-          <section className="staff-detail" ref={detail} aria-label="Detail rekam" onKeyDown={(event) => {
-            if (event.key === "Escape" && !event.defaultPrevented && expanded && !adding) toggleLayout();
+          <section className="staff-detail" data-kind={screening ? "screening" : "care"} ref={detail} aria-label="Detail rekam" onKeyDown={(event) => {
+            if (event.key === "Escape" && !event.defaultPrevented && focused && !adding && !formScope.writePending) toggleLayout(true);
           }}>
             {notice}
             {adding ? (
@@ -1597,25 +1745,32 @@ export function StaffWorkspace({
                 }} />
             ) : (
               <>
-                <div className="staff-detail-toolbar">
-                  <button type="button" className="icon-button staff-icon-button staff-return" aria-label="Kembali ke daftar"
-                    title="Kembali ke daftar" onClick={() => guard(() => leave())}>
-                    <ArrowLeft size={18} aria-hidden="true" />
+                {!besideList && <div className="staff-detail-toolbar">
+                  <button type="button" className={"staff-back " + (focused ? "staff-collapse" : "staff-return")}
+                    onClick={focused ? () => toggleLayout() : back}>
+                    <ArrowLeft size={19} aria-hidden="true" />{focused ? collapseLabel : "Kembali ke daftar"}
                   </button>
-                  {expanded && <button className="icon-button staff-icon-button staff-collapse" type="button"
-                    aria-label={collapseLabel} title={collapseLabel} onClick={toggleLayout}>
-                    <Minimize2 size={18} aria-hidden="true" />
-                  </button>}
-                </div>
+                  {focused && currentIndex >= 0 && <div className="staff-record-steps" aria-label="Navigasi rekam" role="group">
+                    <span>{currentIndex + 1} dari {rows.length} data</span>
+                    <button className="icon-button staff-icon-button" type="button" aria-label="Sebelumnya" title="Sebelumnya"
+                      onClick={() => open(rows[currentIndex - 1])} disabled={currentIndex === 0}>
+                      <ChevronLeft size={19} aria-hidden="true" />
+                    </button>
+                    <button className="button button-secondary" type="button" aria-label="Berikutnya"
+                      onClick={() => open(rows[currentIndex + 1])} disabled={currentIndex === rows.length - 1}>
+                      Berikutnya<ChevronRight size={19} aria-hidden="true" />
+                    </button>
+                  </div>}
+                </div>}
                 {screening && <ScreeningDetails key={"screening-" + screening.id} record={screening}
                   villageName={villageName(screening.person.villageId)} linkedPatient={workspace.cases.find((item) => item.id === screening.convertedCaseId)}
-                  canManage={canManage} submit={submitAction} onExpand={expand} onOpen={open}
+                  canManage={canManage} submit={submitAction} onExpand={expand} onBack={besideList ? back : undefined} onOpen={open}
                   onArchive={() => onRemove("Data telah diarsipkan.")} />}
                 {record && <CaseDetails key={`case-${record.id}-${record.createdAt}`} record={record} cases={workspace.cases} villages={workspace.villages} today={workspace.today}
                   screenings={workspace.screenings.filter((item) => item.convertedCaseId === record.id)}
                   appointments={workspace.appointments.filter((appointment) => appointment.caseId === record.id)}
                   villageName={villageName(record.person.villageId)} canManage={canManage} videoEnabled={workspace.videoEnabled} submit={submitAction} onExpand={expand}
-                  onOpen={open} onDelete={() => onRemove("Rekam perawatan telah dihapus.")} onAddContact={() => startAdding(record.id)} />}
+                  onBack={besideList ? back : undefined} onOpen={open} onDelete={() => onRemove("Rekam perawatan telah dihapus.")} onAddContact={() => startAdding(record.id)} />}
               </>
             )}
           </section>

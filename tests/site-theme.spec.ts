@@ -18,8 +18,8 @@ test("a first visit uses Terang and a keyboard theme change persists across rout
   await page.keyboard.press("End");
   await expect(theme).toHaveValue("dark");
   await expect(html).toHaveAttribute("data-theme", "dark");
-  await expect(heading).toHaveCSS("color", "rgb(239, 244, 252)");
-  await expect(page.locator("body")).toHaveCSS("background-color", "rgb(21, 31, 48)");
+  await expect(heading).toHaveCSS("color", "rgb(240, 247, 255)");
+  await expect(page.locator("body")).toHaveCSS("background-color", "rgb(19, 41, 69)");
   await page.getByRole("banner").getByRole("link", { name: "Kenali TB", exact: true }).click();
   await expect(page).toHaveURL(/\/kenali-tb$/);
   await expect(page.getByRole("heading", { name: "Kenali TB", exact: true })).toBeVisible();

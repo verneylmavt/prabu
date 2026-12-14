@@ -50,7 +50,7 @@ function useRecoveryForm() {
     try {
       await action(new FormData(event.currentTarget));
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : serviceError);
+      setError(cause instanceof Error && !(cause instanceof TypeError) ? cause.message : serviceError);
     } finally {
       setPending(false);
     }
@@ -59,7 +59,7 @@ function useRecoveryForm() {
   return { fieldErrors, error, pending, recheck, submit };
 }
 
-export function AccountRecovery({ reset, signInHref }: { reset: boolean; signInHref: string }) {
+export function AccountRecovery({ reset, signInHref, requestHref }: { reset: boolean; signInHref: string; requestHref: string }) {
   const { fieldErrors, error, pending, recheck, submit } = useRecoveryForm();
   const [complete, setComplete] = useState(false);
   const [linkState, setLinkState] = useState<"loading" | "valid" | "invalid">("loading");
@@ -89,7 +89,7 @@ export function AccountRecovery({ reset, signInHref }: { reset: boolean; signInH
   }
 
   return (
-    <section className="account-sheet" aria-labelledby="recovery-title">
+    <section className="account-sheet account-recovery" aria-labelledby="recovery-title">
       <header className="account-intro">
         <div className="account-heading">
           <AccountBackLink href={signInHref} label="Kembali ke halaman masuk" />
@@ -98,7 +98,7 @@ export function AccountRecovery({ reset, signInHref }: { reset: boolean; signInH
         {!reset && !complete && <p>Masukkan email akun Warga.</p>}
       </header>
       {complete ? (
-        <div className="account-recovery-result">
+        <div className="account-body account-recovery-result">
           <p className="account-recovery-status" role="status">
             {reset ? <CircleCheck size={20} aria-hidden="true" /> : <Mail size={20} aria-hidden="true" />}
             <span>{reset ? "Kata sandi berhasil diperbarui." : "Jika akun uji Anda terdaftar, tautan tersedia di kotak masuk uji Anda selama 15 menit."}</span>
@@ -108,9 +108,9 @@ export function AccountRecovery({ reset, signInHref }: { reset: boolean; signInH
             : <Link className="button button-primary" href={testInboxHref} target="_blank" rel="noopener noreferrer">Buka kotak masuk uji (tab baru) <ArrowRight size={18} aria-hidden="true" /></Link>}
         </div>
       ) : reset && linkState === "invalid" ? (
-        <div className="account-recovery-result">
+        <div className="account-body account-recovery-result">
           <p className="form-message error" role="alert">{invalidLink}</p>
-          <Link className="account-link" href="/masuk?mode=lupa">Minta tautan baru</Link>
+          <Link className="account-link" href={requestHref}>Minta tautan baru</Link>
         </div>
       ) : (
         <form className="account-form" method="post" noValidate onSubmit={(event) => void submit(event, recover)} onChange={recheck}>
@@ -121,7 +121,7 @@ export function AccountRecovery({ reset, signInHref }: { reset: boolean; signInH
             </>
           ) : <AccessField name="email" label="Email" error={fieldErrors.email} type="email" autoComplete="username" maxLength={254} required />}
           {error && <p className="form-message error" role="alert">{error}</p>}
-          {error && reset && <Link className="account-link" href="/masuk?mode=lupa">Minta tautan baru</Link>}
+          {error && reset && <Link className="account-link" href={requestHref}>Minta tautan baru</Link>}
           <button className="button button-primary account-submit" type="submit" disabled={pending || (reset && linkState === "loading")}>
             {pending ? "Memproses…" : reset ? "Simpan kata sandi" : "Kirim tautan"}
             <ArrowRight size={18} aria-hidden="true" />

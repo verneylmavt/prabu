@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-138 62 268 234">
+  <defs>
+    <linearGradient id="coral" x1="0" y1="0" x2="0.25" y2="1">
+      <stop offset="0" stop-color="#FFB296"/>
+      <stop offset="0.5" stop-color="#FB7D83"/>
+      <stop offset="1" stop-color="#E9617D"/>
+    </linearGradient>
+    <g id="lung">
+      <path fill="url(#coral)" d="M11 137C13 79 66 88 86 149Q125 278 64 261L26 248Q8 239 10 212Z"/>
+      <path fill="none" stroke="#FFD9BD" stroke-width="7" stroke-linecap="round" d="M32 126Q39 111 51 119"/>
+      <g transform="translate(54 183) scale(.6)">
+        <g transform="translate(-33 0)">
+          <ellipse rx="9" ry="11" fill="#143343"/>
+          <circle cx="2.5" cy="-4" r="3.3" fill="white"/>
+        </g>
+        <g transform="translate(33 0)">
+          <ellipse rx="9" ry="11" fill="#143343"/>
+          <circle cx="2.5" cy="-4" r="3.3" fill="white"/>
+        </g>
+        <path d="M-10 12q10 14 20 0" fill="none" stroke="#173a46" stroke-width="5" stroke-linecap="round"/>
+        <ellipse cx="-46" cy="16" rx="11" ry="6.5" fill="#ff977e"/>
+        <ellipse cx="46" cy="16" rx="11" ry="6.5" fill="#ff977e"/>
+      </g>
+    </g>
+  </defs>
+  <path d="M0 81V147 M-41 175Q-4 158 0 135Q6 158 38 175" stroke="#C0556C" stroke-width="25" fill="none" stroke-linecap="round"/>
+  <path d="M-10 88H10M-10 102H10M-10 116H10" stroke="#EB8790" stroke-width="5" stroke-linecap="round"/>
+  <path d="M-53 239Q-74 285 -49 287Q-35 289 -29 245M53 239Q74 285 49 287Q35 289 29 245" fill="#C0556C"/>
+  <path d="M-64 195Q-111 196 -111 158Q-118 142 -129 153Q-145 196 -79 224Z M80 198Q124 205 113 230Q101 244 81 219Z" fill="#E66C7B"/>
+  <use href="#lung"/>
+  <use href="#lung" transform="scale(-1 1)"/>
+</svg>

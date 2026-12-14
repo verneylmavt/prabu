@@ -19,7 +19,7 @@ export function Wordmark({ workspace = false, onNavigate }: {
   return (
     <Link className="wordmark" href={workspace ? "/ruang" : "/"} onNavigate={onNavigate} aria-label="Beranda PRABU TB">
       <Image src={prabuMark} width={34} height={34} alt="" loading="eager" />
-      <span>PRABU TB</span>
+      <span>PRABU <b>TB</b></span>
     </Link>
   );
 }
@@ -33,9 +33,11 @@ export function HeaderGuideLink({ current = false }: { current?: boolean }) {
   );
 }
 
-export function PublicHeader({ current, inAppGuide = false }: {
+export function PublicHeader({ current, inAppGuide = false, showSignIn = true, signInHref = "/masuk" }: {
   current?: "home" | "education" | "guide" | "login" | "screening";
   inAppGuide?: boolean;
+  showSignIn?: boolean;
+  signInHref?: string;
 }) {
   return (
     <header className="public-header">
@@ -48,7 +50,7 @@ export function PublicHeader({ current, inAppGuide = false }: {
         </nav>
         <div className="public-header-actions">
           <ThemeControl />
-          {current !== "screening" && <Link href="/masuk" className="button button-header" aria-current={current === "login" ? "page" : undefined}>
+          {showSignIn && current !== "screening" && <Link href={signInHref} className="button button-header" aria-current={current === "login" ? "page" : undefined}>
             <LogIn size={17} aria-hidden="true" /> Masuk
           </Link>}
         </div>

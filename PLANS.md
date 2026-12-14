@@ -1,3 +1,19 @@
+# PRABU interface redesign
+
+Give visitors and Warga an illustrated experience and staff a compact, role-specific workspace. Keep Indonesian content, the PRABU symbol, the three partner logos, role permissions and the existing clinical and data contracts. Work from the approved designs and baseline `7e6b261`.
+
+1. Share Nunito, Source Sans 3, blue and sky colors, navigation and controls. Check all three headers at 320 px and theme persistence with `npm run test:e2e -- tests/site-theme.spec.ts tests/guide.spec.ts`.
+2. Draw the paired lungs, village and service icons in SVG. Compare Terang and Gelap at 320, 390, 768 and 1280 px. Check the shortcuts with `npm run test:e2e -- tests/public.spec.ts`.
+3. Redesign public services, guides, sign-in, recovery, three-step registration and optional screening review. Verify both service destinations, draft recovery, corrections and consent with the public, access, recovery, guide and resident Playwright tests.
+4. Connect each seven-day record to the correct calendar date. Implement the two staff defaults and focused review. Check both treatment types, previous dates, permissions, filters, keyboard navigation and unsaved edits with the resident, core-actions, staff, staff-drafts and redesign Playwright tests.
+5. Review both themes across phone, tablet and desktop widths using synthetic data. Check accessibility, screenshots, console, failed saves and the diff. Run `npm run lint`, `npm run typecheck`, `npm run build`, `npm run test:e2e` and `npm run test:browsers`.
+
+## Verification
+
+- `npm run lint`, `npm run typecheck` and `npm run build` passed. The local production build rendered in both themes at widths from 320 to 1440 px with synthetic records. The checked pages had no horizontal overflow or browser console errors.
+- `npm run test:e2e` passed all 85 tests. Coverage includes registration, screening corrections and consent, medication history, failed saves, staff drafts and village permissions.
+- `npm run test:browsers` passed 76 of 78 cases on the first run. Firefox crashed during the two date-button measurements. After switching the tests to Playwright's `boundingBox()`, `npm run test:browsers -- tests/week.spec.ts` passed all six cases across Chromium, WebKit and Firefox. `npm run test:e2e -- tests/week.spec.ts` passed both cases on the Pixel 7 profile. Each date button measured at least 44 by 44 CSS pixels.
+
 # PRABU UI cleanup
 
 Use the responsive redesign at `824ced8` as the baseline. Keep both palettes, clinical wording, consent, role permissions and existing data. Shorten the Indonesian interface copy and show secondary details on demand.

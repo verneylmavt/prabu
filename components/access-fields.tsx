@@ -18,6 +18,7 @@ export function fieldMessage(control: AccessControl): string {
   if (name === "phone" && !/^\+?\d{8,16}$/.test(value.replace(/[\s().-]/g, ""))) return "Nomor HP harus 8–16 digit.";
   if (name === "email" && (validity.typeMismatch || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value))) return "Email tidak valid.";
   if (name === "dateOfBirth" && validity.rangeOverflow) return "Pilih hari ini atau sebelumnya.";
+  if (name === "dateOfBirth" && validity.rangeUnderflow) return "Masukkan tanggal lahir yang valid.";
   if (control instanceof HTMLInputElement) {
     if (password && value.length < control.minLength) return `Minimal ${control.minLength} karakter.`;
     if (validity.rangeUnderflow || validity.rangeOverflow) return `Masukkan angka ${control.min}–${control.max}.`;
@@ -27,7 +28,7 @@ export function fieldMessage(control: AccessControl): string {
   return validity.valid ? "" : "Periksa isian ini.";
 }
 
-export function validateAccessForm(form: HTMLFormElement) {
+export function validateAccessForm(form: HTMLFormElement | HTMLFieldSetElement) {
   const errors: FieldErrors = {};
   let firstInvalid: AccessControl | undefined;
   for (const control of form.elements) {

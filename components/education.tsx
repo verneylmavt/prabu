@@ -3,6 +3,7 @@
 import { ArrowRight, ArrowUpRight, ChevronDown } from "lucide-react";
 import Link from "next/link";
 import { useEffect } from "react";
+import { LungMascot } from "./illustrations";
 import "./access-education.css";
 
 const topics = [
@@ -53,10 +54,13 @@ export function Education({ embedded = false }: { embedded?: boolean }) {
   return (
     <section className="tb-guide" aria-labelledby="education-title">
       <header className="guide-intro">
-        <h1 id="education-title">Kenali TB</h1>
-        <Link className="button button-primary guide-start" href={embedded ? "/ruang?tab=screening" : "/masuk?tujuan=screening"}>
-          {embedded ? "Skrining mandiri" : "Mulai skrining"} <ArrowRight size={17} aria-hidden="true" />
-        </Link>
+        <div>
+          <h1 id="education-title">Kenali TB</h1>
+          <Link className="button button-primary guide-start" href={embedded ? "/ruang?tab=screening" : "/masuk?tujuan=screening"}>
+            {embedded ? "Skrining mandiri" : "Mulai skrining"} <ArrowRight size={17} aria-hidden="true" />
+          </Link>
+        </div>
+        <LungMascot className="guide-mascot" />
       </header>
       <div className="guide-content">
         <section className="guide-questions" aria-label="Pertanyaan tentang TB">

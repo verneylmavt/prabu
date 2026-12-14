@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
-import "@fontsource-variable/manrope";
+import "@fontsource-variable/nunito";
+import "@fontsource-variable/source-sans-3";
 import { themeBootstrap } from "@/lib/theme";
 import "./globals.css";
 import "./public.css";

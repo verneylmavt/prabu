@@ -1,0 +1,47 @@
+.village {
+  --cloud: #ffffffcf;
+  --house: #fff6dc;
+  --wall: #f6c997;
+  --roof: #c9795d;
+  --window: #5187a3;
+  --door: #547a92;
+  --tree: #398cc0;
+  --tree-tip: #62b5ce;
+  --palm: #17588f;
+  --far: #b5d9ed;
+  --hills: #86bfdf;
+  --near: #64a8cf;
+  --lake: #b3e2f0;
+  --glint: #edf5ff;
+  --shore: #4e9ec0;
+  --bank: #367eb4;
+  --front: #175c97;
+  display: block;
+  background: linear-gradient(#d4efff, #e7f7ff 48%, #ffe8bd);
+  pointer-events: none;
+}
+
+:global([data-theme="dark"]) .village {
+  --cloud: #668bca33;
+  --house: #416993;
+  --wall: #24486f;
+  --roof: #132c4b;
+  --window: #ffdd98;
+  --door: #153355;
+  --tree: #204871;
+  --tree-tip: #386699;
+  --palm: #112e51;
+  --far: #425d8c;
+  --hills: #314e79;
+  --near: #274776;
+  --lake: #37588a;
+  --glint: #6985ac;
+  --shore: #1b3a68;
+  --bank: #173559;
+  --front: #102946;
+  background: linear-gradient(#102746, #21487b 48%, #786387);
+}
+
+.fixed { transform: scaleX(var(--village-scale, 1)); }
+.moon, .stars, :global([data-theme="dark"]) .sun { display: none; }
+:global([data-theme="dark"]) :is(.moon, .stars) { display: block; }

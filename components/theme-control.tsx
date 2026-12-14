@@ -40,13 +40,14 @@ function selectTheme(theme: Theme) {
   window.dispatchEvent(new Event(themeChanged));
 }
 
-export function ThemeControl() {
+export function ThemeControl({ showLabel = false }: { showLabel?: boolean }) {
   const theme = useSyncExternalStore<Theme | null>(subscribe, readTheme, readInitialTheme);
 
   return (
     <label className="button button-secondary theme-control" title="Tema">
       <Sun className="theme-icon-light" size={18} aria-hidden="true" />
       <Moon className="theme-icon-dark" size={18} aria-hidden="true" />
+      {showLabel && <span>Tema</span>}
       <select aria-label="Tema" disabled={theme === null} value={theme ?? "light"} onChange={(event) => selectTheme(event.target.value === "dark" ? "dark" : "light")}>
         <option value="light">Terang</option>
         <option value="dark">Gelap</option>

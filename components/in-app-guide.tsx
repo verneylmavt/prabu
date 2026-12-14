@@ -10,7 +10,7 @@ const panelId = "panduan-panel";
 const panelTitleId = "panduan-panel-judul";
 const OpenGuide = createContext<((trigger: HTMLAnchorElement) => void) | null>(null);
 
-export function InAppGuide() {
+export function InAppGuide({ compact = false }: { compact?: boolean }) {
   const openGuide = useContext(OpenGuide);
 
   function activate(event: MouseEvent<HTMLAnchorElement>) {
@@ -30,7 +30,7 @@ export function InAppGuide() {
       onClick={activate}
     >
       <BookOpenText size={18} aria-hidden="true" />
-      <span>Panduan Pengguna</span>
+      <span>{compact ? "Panduan" : "Panduan Pengguna"}</span>
     </a>
   );
 }

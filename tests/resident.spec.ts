@@ -51,7 +51,7 @@ async function signInDemoResident(page: Page) {
   await page.goto("/masuk");
   await page.getByRole("link", { name: "Warga", exact: true }).click();
   await page.getByRole("button", { name: "Coba dengan akun contoh", exact: true }).click();
-  await expect(page.getByRole("heading", { name: /^Dewi/ })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Halo, Dewi Anggraini!", exact: true })).toBeVisible();
 }
 
 test("a guest can continue after Ya with an optional detail", async ({ page }) => {
@@ -87,16 +87,18 @@ test("a visitor can read the education page, register, submit screening and see 
   await page.getByRole("button", { name: "Lanjut", exact: true }).click();
   await page.getByRole("radio", { name: "Ya", exact: true }).check();
   await page.locator(".guest-signin").getByRole("button", { name: "Masuk", exact: true }).click();
-  await page.getByRole("link", { name: "Daftar akun" }).click();
+  await page.getByRole("link", { name: "Daftar akun warga", exact: true }).click();
   await page.getByLabel("Nama lengkap").fill(resident.name);
   await page.getByLabel("NIK", { exact: true }).fill(resident.nik);
-  await page.getByLabel("Nomor HP").fill(resident.phone);
   await page.getByLabel("Jenis kelamin").selectOption(resident.gender);
   await page.getByLabel("Tanggal lahir").fill(resident.dateOfBirth);
+  await page.getByLabel("Berat badan (kg)", { exact: true }).fill("60.5");
+  await page.getByLabel("Tinggi badan (cm)", { exact: true }).fill("163");
+  await page.getByRole("button", { name: "Lanjut", exact: true }).click();
+  await page.getByLabel("Nomor HP").fill(resident.phone);
   await page.getByRole("combobox", { name: "Desa", exact: true }).selectOption(resident.villageId);
-  await page.getByLabel("Alamat").fill(resident.address);
-  await page.getByLabel("Berat badan (kg, opsional)").fill("60.5");
-  await page.getByLabel("Tinggi badan (cm, opsional)").fill("163");
+  await page.getByRole("textbox", { name: "Alamat", exact: true }).fill(resident.address);
+  await page.getByRole("button", { name: "Lanjut", exact: true }).click();
   await page.getByLabel("Email", { exact: true }).fill(resident.email);
   await page.getByLabel("Kata sandi", { exact: true }).fill(resident.password);
   await page.getByRole("button", { name: "Tampilkan kata sandi" }).click();
